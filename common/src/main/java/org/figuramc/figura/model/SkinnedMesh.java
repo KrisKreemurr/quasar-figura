@@ -31,6 +31,10 @@ public class SkinnedMesh {
     private FiguraModelPart[][] chains = new FiguraModelPart[0][];
     private FiguraMat4[] restInverse = new FiguraMat4[0];
     private FiguraMat4[] skin = new FiguraMat4[0];
+    /// the mesh part's own rest transform relative to the armature (and its inverse): the vertices are in the
+    /// mesh's local space, the skin matrices in armature space, so they are converted in and out with these
+    private FiguraMat4 meshRest = FiguraMat4.of(), meshRestInverse = FiguraMat4.of();
+    private boolean meshAtOrigin = true;
 
     // per-frame scratch
     private final FiguraMat4 chain = FiguraMat4.of();
@@ -93,6 +97,13 @@ public class SkinnedMesh {
             s.bones = bones;
             s.chains = chains;
             s.restInverse = restInverse;
+            // a mesh with its own position/rotation (e.g. a rotated sphere) has vertices in its local space
+            FiguraMat4 meshRest = FiguraMat4.of();
+            for (FiguraModelPart p : chainFrom(armature, mesh))
+                meshRest.rightMultiply(restLocal(p));
+            s.meshRest = meshRest;
+            s.meshRestInverse = meshRest.inverted();
+            s.meshAtOrigin = isIdentity(meshRest);
             s.skin = new FiguraMat4[count];
             for (int i = 0; i < count; i++) s.skin[i] = FiguraMat4.of();
         }
@@ -107,6 +118,15 @@ public class SkinnedMesh {
             if (child.skin != null) meshes.add(child);
             collect(child, bones, meshes);
         }
+    }
+
+    private static boolean isIdentity(FiguraMat4 m) {
+        double e = 1e-9;
+        return Math.abs(m.v11 - 1) < e && Math.abs(m.v22 - 1) < e && Math.abs(m.v33 - 1) < e && Math.abs(m.v44 - 1) < e
+                && Math.abs(m.v12) < e && Math.abs(m.v13) < e && Math.abs(m.v14) < e
+                && Math.abs(m.v21) < e && Math.abs(m.v23) < e && Math.abs(m.v24) < e
+                && Math.abs(m.v31) < e && Math.abs(m.v32) < e && Math.abs(m.v34) < e
+                && Math.abs(m.v41) < e && Math.abs(m.v42) < e && Math.abs(m.v43) < e;
     }
 
     private static boolean containsBone(FiguraModelPart part) {
@@ -147,6 +167,11 @@ public class SkinnedMesh {
                 chain.rightMultiply(p.customization.positionMatrix);
             skin[b].set(chain);
             skin[b].rightMultiply(restInverse[b]);
+            // armature space -> the mesh's local space: meshRest^-1 * skin * meshRest
+            if (!meshAtOrigin) {
+                skin[b].multiply(meshRestInverse);
+                skin[b].rightMultiply(meshRest);
+            }
         }
 
         // 2. blend the skin matrices per source vertex
