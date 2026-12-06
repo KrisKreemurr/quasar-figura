@@ -179,6 +179,9 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
         NodeCollectorExtension nodeCollectorExtension = (NodeCollectorExtension) submitNodeCollector;
 
+        // Quasar MC: an extra draw of this frame (shadow passes): reuse this frame's pose, run no script events
+        final boolean quasarExtraPass = org.figuramc.figura.quasar.QuasarRenderPasses.extraPass;
+
         Matrix4f lastPs = new Matrix4f(lastPose);
         PoseStack poseStack2 = new PoseStack();
         poseStack2.pushPose();
@@ -203,7 +206,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
             FiguraMod.popPushProfiler("renderEvent");
             long tEvent = org.figuramc.figura.quasar.FiguraTimings.start();
-            avatar.renderEvent(tickDelta, poseMatrix);
+            if (!quasarExtraPass) avatar.renderEvent(tickDelta, poseMatrix);
             org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.RENDER_EVENTS, tEvent);
 
             // Quasar MC: count why this model build happened
@@ -226,7 +229,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
             FiguraMod.popPushProfiler("postRenderEvent");
             long tPost = org.figuramc.figura.quasar.FiguraTimings.start();
-            avatar.postRenderEvent(tickDelta, poseMatrix);
+            if (!quasarExtraPass) avatar.postRenderEvent(tickDelta, poseMatrix);
             org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.RENDER_EVENTS, tPost);
 
             FiguraMod.popProfiler(3);
