@@ -273,7 +273,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // pre render function
-        if (part.preRender != null) {
+        // Quasar MC: no per-part scripts in extra draws (physbones step there); parts keep what this frame's main draw set
+        if (part.preRender != null && !org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) {
             FiguraMod.popPushProfiler("preRenderFunction");
             long qt = org.figuramc.figura.quasar.FiguraTimings.start();
             avatar.run(part.preRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
@@ -348,7 +349,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         // mid render function
-        if (part.midRender != null) {
+        // Quasar MC: no per-part scripts in extra draws (physbones step there); parts keep what this frame's main draw set
+        if (part.midRender != null && !org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) {
             FiguraMod.popPushProfiler("midRenderFunction");
             long qt = org.figuramc.figura.quasar.FiguraTimings.start();
             avatar.run(part.midRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
@@ -427,7 +429,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         part.resetVanillaTransforms();
 
         // post render function
-        if (part.postRender != null) {
+        // Quasar MC: no per-part scripts in extra draws (physbones step there); parts keep what this frame's main draw set
+        if (part.postRender != null && !org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) {
             FiguraMod.popPushProfiler("postRenderFunction");
             long qt = org.figuramc.figura.quasar.FiguraTimings.start();
             avatar.run(part.postRender, avatar.render, tickDelta, avatar.renderMode.name(), part);
