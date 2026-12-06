@@ -311,7 +311,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         if (thisPassedPredicate) {
             // recalculate world matrices
             FiguraMod.popPushProfiler("worldMatrices");
-            if (allowMatrixUpdate) {
+            // Quasar MC: extra draws (shadow passes) use another camera; their world matrices would overwrite the ones
+            // physics / jiggle scripts read next frame (partToWorldMatrix), so they keep this frame's main-view values
+            if (allowMatrixUpdate && !org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) {
                 FiguraMat4 mat = partToWorldMatrices(custom);
                 part.savedPartToWorldMat.set(mat);
             }
@@ -592,8 +594,10 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         if (thisPassedPredicate) {
             // part to world matrices
             FiguraMod.popPushProfiler("worldMatrices");
-            FiguraMat4 mat = partToWorldMatrices(custom);
-            part.savedPartToWorldMat.set(mat);
+            if (!org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) { // Quasar MC: see above
+                FiguraMat4 mat = partToWorldMatrices(custom);
+                part.savedPartToWorldMat.set(mat);
+            }
 
             // pivot parts
             if (allowPivotParts && part.parentType.isPivot) {
