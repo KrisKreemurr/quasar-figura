@@ -1,3 +1,5 @@
-m:net.minecraft.client.gui.components.OptionsList$Entry|extractContent
-m:net.minecraft.client.gui.components.OptionsList$Entry|small
-net.minecraft.client.gui.screens.Screen
+net.minecraft.client.gui.components.StringWidget
+net.minecraft.client.gui.components.MultiLineTextWidget
+net.minecraft.client.gui.components.AbstractStringWidget
+m:net.minecraft.client.gui.components.OptionsList|addHeader
+m:net.minecraft.client.gui.components.OptionsList|<init>
