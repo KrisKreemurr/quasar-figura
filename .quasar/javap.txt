@@ -1,0 +1,5 @@
+net.minecraft.client.gui.components.OptionsList
+net.minecraft.client.gui.components.OptionsList$Entry
+net.minecraft.client.gui.components.OptionsList$OptionEntry
+net.minecraft.client.gui.components.OptionsList$HeaderEntry
+net.minecraft.client.gui.screens.options.OptionsSubScreen
