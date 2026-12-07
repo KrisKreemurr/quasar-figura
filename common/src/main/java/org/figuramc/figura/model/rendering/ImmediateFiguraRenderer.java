@@ -251,7 +251,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         Boolean thisPassedPredicate = currentFilterScheme.test(part.parentType, prevPredicate);
         if (thisPassedPredicate == null || (!custom.visible)) {
             if (part.parentType.isRenderLayer)
-                part.savedCustomization = customizationStack.peek();
+                part.savedCustomization = customizationStack.peek().snapshot(); // Quasar MC: stack entries are pooled
             FiguraMod.popProfiler(2);
             return true;
         }
@@ -315,8 +315,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             // Quasar MC: extra draws (shadow passes) use another camera; their world matrices would overwrite the ones
             // physics / jiggle scripts read next frame (partToWorldMatrix), so they keep this frame's main-view values
             if (allowMatrixUpdate && !org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) {
-                FiguraMat4 mat = partToWorldMatrices(custom);
-                part.savedPartToWorldMat.set(mat);
+                partToWorldMatricesInto(custom, part.savedPartToWorldMat);
             }
 
             // recalculate light
@@ -554,6 +553,18 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         queue.add(new Pair<>(currentPosMat, currentNormalMat)); // These are COPIES, so ok to add
     }
 
+    // Quasar MC: scratch matrix so the per-part world matrix is written straight into the part, without
+    // allocating three matrices per part per frame. Render thread only.
+    private final FiguraMat4 quasarPivotTranslation = FiguraMat4.of();
+
+    protected void partToWorldMatricesInto(PartCustomization cust, FiguraMat4 out) {
+        out.set(customizationStack.peek().positionMatrix);
+        out.multiply(CAMERA_POS_TO_WORLD_MATRIX);
+        quasarPivotTranslation.reset();
+        quasarPivotTranslation.translate(cust.pivotView());
+        out.rightMultiply(quasarPivotTranslation);
+    }
+
     protected FiguraMat4 partToWorldMatrices(PartCustomization cust) {
         FiguraMat4 customizePeek = customizationStack.peek().positionMatrix.copy();
         // Translate by the inverse matrix of the camera position, as of 1.20.5 it is no longer dependent on camera rot.
@@ -598,8 +609,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             // part to world matrices
             FiguraMod.popPushProfiler("worldMatrices");
             if (!org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) { // Quasar MC: see above
-                FiguraMat4 mat = partToWorldMatrices(custom);
-                part.savedPartToWorldMat.set(mat);
+                partToWorldMatricesInto(custom, part.savedPartToWorldMat);
             }
 
             // pivot parts
