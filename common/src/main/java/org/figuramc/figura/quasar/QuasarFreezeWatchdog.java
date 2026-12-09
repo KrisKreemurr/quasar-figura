@@ -42,6 +42,7 @@ public final class QuasarFreezeWatchdog {
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY);
         t.start();
+        FiguraMod.LOGGER.info("[Quasar] freeze watchdog armed (dumps all threads to this log after {} s without a frame)", STALL_MS / 1000);
     }
 
     private static void run() {
@@ -69,6 +70,7 @@ public final class QuasarFreezeWatchdog {
                     sb.append('\n');
                 }
                 FiguraMod.LOGGER.error(sb.toString());
+                System.err.println(sb); // also to the launcher's console, in case the log file isn't flushed
             } catch (Throwable t) {
                 FiguraMod.LOGGER.error("[Quasar] freeze watchdog could not dump threads", t);
             }
