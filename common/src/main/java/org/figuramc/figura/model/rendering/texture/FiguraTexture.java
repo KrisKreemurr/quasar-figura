@@ -128,7 +128,13 @@ public class FiguraTexture extends SimpleTexture {
             backup.close();
 
         super.close();
-        ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(this.getLocation());
+        // Quasar MC: unregister on the next render-thread task, not right now. TextureManager.close() (game exit)
+        // and release() call this while iterating or editing the same map, and removing from it here threw a
+        // ConcurrentModificationException on every exit ("Shutdown failure!" crash report). Only remove the entry if
+        // it is still this texture: a reloaded avatar may have registered a new texture under the same name.
+        Identifier location = this.getLocation();
+        Minecraft.getInstance().execute(() ->
+                ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(location, this));
     }
 
     public void uploadIfDirty(boolean clamp, boolean blur) {
