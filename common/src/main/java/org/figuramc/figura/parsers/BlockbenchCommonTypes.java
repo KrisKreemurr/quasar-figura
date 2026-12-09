@@ -390,7 +390,7 @@ public class BlockbenchCommonTypes {
                 tag.putBoolean("smo", true);
             if (Objects.equals(shading, "auto")) {
                 tag.putBoolean("smo", true);
-                tag.putFloat("sma", smooth_angle != null ? smooth_angle : 40f);
+                tag.putFloat("sma", smooth_angle != null ? smooth_angle : 70f);
             }
             if (smoothing_group != null && !smoothing_group.isBlank())
                 tag.putString("sgr", smoothing_group.trim());

@@ -103,7 +103,7 @@ public class FiguraModelPartReader {
             smoothNormals = partCompound.getBooleanOr("smo", false);
 
         // Quasar MC: smooth by angle and smoothing groups are applied once the whole tree is read
-        float smoothAngle = partCompound.contains("sma") ? partCompound.getFloatOr("sma", 40f) : -1;
+        float smoothAngle = partCompound.contains("sma") ? partCompound.getFloatOr("sma", 70f) : -1;
         String smoothGroup = partCompound.contains("sgr") ? partCompound.getStringOr("sgr", "") : "";
         boolean deferredSmoothing = !vertices.isEmpty() && (smoothAngle >= 0 || !smoothGroup.isEmpty());
 
