@@ -16,6 +16,9 @@ import java.util.*;
  * Every frame, each bone's skin matrix is its current transform (relative to the armature) times the inverse of its
  * rest transform; a vertex is moved by the weighted blend of the skin matrices of the bones that influence it.
  * This is linear blend skinning, the same as Blockbench's own preview, so meshes bend in-game like in the editor.
+ * <p>
+ * Meshes set to "Preserve Volume" in the Quasar Blockbench plugin use dual quaternion skinning instead: the bones'
+ * rotations are blended (not their matrices), so twisted and bent joints keep their thickness instead of caving in.
  */
 public class SkinnedMesh {
     private static final int N = BlockbenchCommonTypes.SKIN_INFLUENCES;
@@ -25,6 +28,8 @@ public class SkinnedMesh {
     /// weight per influence, {@link #N} per source vertex
     private final float[] weights;
     private final int sourceCount;
+    /// Quasar MC: dual quaternion skinning ("Preserve Volume")
+    private boolean dualQuat;
 
     // bound by bindArmature
     private FiguraModelPart[] bones = new FiguraModelPart[0];
@@ -60,7 +65,9 @@ public class SkinnedMesh {
         float[] w = new float[idx.length];
         for (int i = 0; i < w.length; i++)
             w[i] = skw.getFloatOr(i, 0f);
-        return new SkinnedMesh(idx, w);
+        SkinnedMesh mesh = new SkinnedMesh(idx, w);
+        mesh.dualQuat = meshData.getBooleanOr("sdq", false);
+        return mesh;
     }
 
     /**
@@ -175,7 +182,8 @@ public class SkinnedMesh {
         }
 
         // 2. blend the skin matrices per source vertex
-        for (int v = 0; v < sourceCount; v++) {
+        if (dualQuat) blendDualQuaternions();
+        else for (int v = 0; v < sourceCount; v++) {
             int o = v * 12;
             double total = 0;
             for (int k = 0; k < 12; k++) blended[o + k] = 0;
@@ -235,5 +243,105 @@ public class SkinnedMesh {
         if (output.size() != source.size())
             output.keySet().retainAll(source.keySet());
         return output;
+    }
+    // ---- Quasar MC: dual quaternion skinning ----
+
+    /// per bone: rotation quaternion (x, y, z, w), dual part (x, y, z, w), and scale (x, y, z)
+    private double[] boneDq = new double[0];
+
+    /// fills {@link #blended}/{@link #hasBlend} like the linear path, but from blended dual quaternions
+    private void blendDualQuaternions() {
+        int count = bones.length;
+        if (boneDq.length != count * 11) boneDq = new double[count * 11];
+        for (int b = 0; b < count; b++) {
+            if (bones[b] == null) continue;
+            toDualQuaternion(skin[b], boneDq, b * 11);
+        }
+
+        for (int v = 0; v < sourceCount; v++) {
+            double rx = 0, ry = 0, rz = 0, rw = 0, dx = 0, dy = 0, dz = 0, dw = 0, sx = 0, sy = 0, sz = 0, total = 0;
+            int first = -1;
+            for (int k = 0; k < N; k++) {
+                int b = boneIdx[v * N + k];
+                float w = weights[v * N + k];
+                if (b < 0 || b >= count || bones[b] == null || w <= 0f) continue;
+                int q = b * 11;
+                if (first < 0) first = q;
+                // keep every rotation on the same side as the first one, so blends take the short way around
+                double dot = boneDq[q] * boneDq[first] + boneDq[q + 1] * boneDq[first + 1]
+                        + boneDq[q + 2] * boneDq[first + 2] + boneDq[q + 3] * boneDq[first + 3];
+                double ws = dot < 0 ? -w : w;
+                rx += ws * boneDq[q]; ry += ws * boneDq[q + 1]; rz += ws * boneDq[q + 2]; rw += ws * boneDq[q + 3];
+                dx += ws * boneDq[q + 4]; dy += ws * boneDq[q + 5]; dz += ws * boneDq[q + 6]; dw += ws * boneDq[q + 7];
+                sx += w * boneDq[q + 8]; sy += w * boneDq[q + 9]; sz += w * boneDq[q + 10];
+                total += w;
+            }
+            double len = Math.sqrt(rx * rx + ry * ry + rz * rz + rw * rw);
+            hasBlend[v] = total > 0 && len > 1e-12;
+            if (!hasBlend[v]) continue;
+            rx /= len; ry /= len; rz /= len; rw /= len;
+            dx /= len; dy /= len; dz /= len; dw /= len;
+            sx /= total; sy /= total; sz /= total;
+
+            // translation = 2 * dual * conjugate(real)
+            double tx = 2 * (-dw * rx + dx * rw - dy * rz + dz * ry);
+            double ty = 2 * (-dw * ry + dy * rw - dz * rx + dx * rz);
+            double tz = 2 * (-dw * rz + dz * rw - dx * ry + dy * rx);
+
+            // rotation matrix, times the blended scale (applied before the rotation, like in the skin matrices)
+            int o = v * 12;
+            blended[o] = (1 - 2 * (ry * ry + rz * rz)) * sx;
+            blended[o + 1] = 2 * (rx * ry - rz * rw) * sy;
+            blended[o + 2] = 2 * (rx * rz + ry * rw) * sz;
+            blended[o + 3] = tx;
+            blended[o + 4] = 2 * (rx * ry + rz * rw) * sx;
+            blended[o + 5] = (1 - 2 * (rx * rx + rz * rz)) * sy;
+            blended[o + 6] = 2 * (ry * rz - rx * rw) * sz;
+            blended[o + 7] = ty;
+            blended[o + 8] = 2 * (rx * rz - ry * rw) * sx;
+            blended[o + 9] = 2 * (ry * rz + rx * rw) * sy;
+            blended[o + 10] = (1 - 2 * (rx * rx + ry * ry)) * sz;
+            blended[o + 11] = tz;
+        }
+    }
+
+    /// splits a skin matrix into rotation + translation (as a unit dual quaternion) and per-axis scale
+    private static void toDualQuaternion(FiguraMat4 m, double[] out, int o) {
+        double sx = Math.sqrt(m.v11 * m.v11 + m.v21 * m.v21 + m.v31 * m.v31);
+        double sy = Math.sqrt(m.v12 * m.v12 + m.v22 * m.v22 + m.v32 * m.v32);
+        double sz = Math.sqrt(m.v13 * m.v13 + m.v23 * m.v23 + m.v33 * m.v33);
+        if (sx < 1e-12) sx = 1;
+        if (sy < 1e-12) sy = 1;
+        if (sz < 1e-12) sz = 1;
+        double m00 = m.v11 / sx, m01 = m.v12 / sy, m02 = m.v13 / sz;
+        double m10 = m.v21 / sx, m11 = m.v22 / sy, m12 = m.v23 / sz;
+        double m20 = m.v31 / sx, m21 = m.v32 / sy, m22 = m.v33 / sz;
+
+        double qx, qy, qz, qw;
+        double trace = m00 + m11 + m22;
+        if (trace > 0) {
+            double s = 0.5 / Math.sqrt(trace + 1);
+            qw = 0.25 / s; qx = (m21 - m12) * s; qy = (m02 - m20) * s; qz = (m10 - m01) * s;
+        } else if (m00 > m11 && m00 > m22) {
+            double s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+            qw = (m21 - m12) / s; qx = 0.25 * s; qy = (m01 + m10) / s; qz = (m02 + m20) / s;
+        } else if (m11 > m22) {
+            double s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+            qw = (m02 - m20) / s; qx = (m01 + m10) / s; qy = 0.25 * s; qz = (m12 + m21) / s;
+        } else {
+            double s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+            qw = (m10 - m01) / s; qx = (m02 + m20) / s; qy = (m12 + m21) / s; qz = 0.25 * s;
+        }
+        double ql = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+        qx /= ql; qy /= ql; qz /= ql; qw /= ql;
+
+        double tx = m.v14, ty = m.v24, tz = m.v34;
+        // dual = 0.5 * (t, 0) * real
+        out[o] = qx; out[o + 1] = qy; out[o + 2] = qz; out[o + 3] = qw;
+        out[o + 4] = 0.5 * (tx * qw + ty * qz - tz * qy);
+        out[o + 5] = 0.5 * (-tx * qz + ty * qw + tz * qx);
+        out[o + 6] = 0.5 * (tx * qy - ty * qx + tz * qw);
+        out[o + 7] = 0.5 * (-tx * qx - ty * qy - tz * qz);
+        out[o + 8] = sx; out[o + 9] = sy; out[o + 10] = sz;
     }
 }

@@ -380,6 +380,8 @@ public class BlockbenchCommonTypes {
         // both added by the Quasar Blockbench plugin
         @Nullable Float smooth_angle;
         @Nullable String smoothing_group;
+        // Quasar MC: "linear" (default) or "dual_quaternion" (Preserve Volume), added by the Quasar Blockbench plugin
+        @Nullable String skinning;
 
         @Override
         public @Nullable CompoundTag toNBT(BlockbenchParser2.Intermediary context) {
@@ -460,6 +462,9 @@ public class BlockbenchCommonTypes {
             meshData.put("tex", tex);
             meshData.put("fac", fac);
             meshData.put("uvs", uvs);
+
+            if (Objects.equals(skinning, "dual_quaternion") && meshData.contains("ski"))
+                meshData.putBoolean("sdq", true);
 
             tag.put("mesh_data", meshData);
             return tag;
