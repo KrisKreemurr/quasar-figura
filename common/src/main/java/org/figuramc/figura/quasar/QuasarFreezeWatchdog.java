@@ -1,0 +1,77 @@
+package org.figuramc.figura.quasar;
+
+import org.figuramc.figura.FiguraMod;
+
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
+
+/**
+ * Quasar MC: writes every thread's stack to the log when the game stops drawing frames while in a world.
+ *
+ * <p>Some players' games freeze with Figura installed and leave no crash report (the game hangs instead of
+ * crashing). Getting a thread dump otherwise needs a terminal and the right JDK tools; this puts the same
+ * information into latest.log by itself, so the log alone shows where the game is stuck.</p>
+ *
+ * <p>{@link #frame()} is called at the end of every frame (MinecraftMixin, runTick RETURN). A daemon thread
+ * checks every 2 s; after {@link #STALL_MS} without a frame while a world is loaded it logs one dump per freeze.</p>
+ */
+public final class QuasarFreezeWatchdog {
+    private static final long STALL_MS = 10_000;
+    private static volatile long lastFrame = System.currentTimeMillis();
+    private static volatile boolean inWorld;
+    private static volatile boolean dumped;
+    private static volatile boolean started;
+
+    private QuasarFreezeWatchdog() {}
+
+    /** Render thread, end of every frame. */
+    public static void frame() {
+        lastFrame = System.currentTimeMillis();
+        inWorld = net.minecraft.client.Minecraft.getInstance().level != null;
+        if (dumped) {
+            dumped = false;
+            FiguraMod.LOGGER.warn("[Quasar] frames resumed after a freeze");
+        }
+        if (!started) start();
+    }
+
+    private static synchronized void start() {
+        if (started) return;
+        started = true;
+        Thread t = new Thread(QuasarFreezeWatchdog::run, "Quasar Freeze Watchdog");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    private static void run() {
+        while (true) {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                return;
+            }
+            long stalled = System.currentTimeMillis() - lastFrame;
+            if (!inWorld || dumped || stalled < STALL_MS) continue;
+            dumped = true;
+            try {
+                StringBuilder sb = new StringBuilder();
+                sb.append("[Quasar] no frame for ").append(stalled / 1000)
+                        .append(" s while in a world; thread dump follows (send this log to the pack developer)\n");
+                for (ThreadInfo info : ManagementFactory.getThreadMXBean().dumpAllThreads(true, true)) {
+                    sb.append('"').append(info.getThreadName()).append("\" ").append(info.getThreadState());
+                    if (info.getLockName() != null) sb.append(" on ").append(info.getLockName());
+                    if (info.getLockOwnerName() != null) sb.append(" owned by \"").append(info.getLockOwnerName()).append('"');
+                    if (info.isInNative()) sb.append(" (in native)");
+                    sb.append('\n');
+                    // ThreadInfo.toString() cuts stacks at 8 frames: print all of them
+                    for (StackTraceElement e : info.getStackTrace()) sb.append("\tat ").append(e).append('\n');
+                    sb.append('\n');
+                }
+                FiguraMod.LOGGER.error(sb.toString());
+            } catch (Throwable t) {
+                FiguraMod.LOGGER.error("[Quasar] freeze watchdog could not dump threads", t);
+            }
+        }
+    }
+}

@@ -143,6 +143,7 @@ public abstract class MinecraftMixin {
 
     @Inject(at = @At("RETURN"), method = "runTick")
     private void afterTick(boolean tick, CallbackInfo ci) {
+        org.figuramc.figura.quasar.QuasarFreezeWatchdog.frame();
         long t = org.figuramc.figura.quasar.FiguraTimings.start();
         AvatarManager.executeAll("clearBBAnimations", Avatar::clearAnimations);
         org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.ANIMATIONS, t);
