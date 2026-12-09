@@ -85,6 +85,7 @@
     "render.PoseStackAccessor",
     "render.TextureAtlasAccessor",
     "render.TextureManagerAccessor",
+    "render.TextureManagerCloseMixin",
     "render.layers.CapeLayerMixin",
     "render.layers.CustomHeadLayerMixin",
     "render.layers.EquipmentLayerRendererAccessor",

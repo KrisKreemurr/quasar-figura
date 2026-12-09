@@ -110,6 +110,9 @@ public class FiguraTexture extends SimpleTexture {
         uploadIfDirty(false, false);
     }
 
+    // Quasar MC: set while TextureManager.close() runs (see TextureManagerCloseMixin)
+    public static volatile boolean textureManagerClosing = false;
+
     public void closeFromRenderThread() {
         Minecraft.getInstance().execute(this::close);
     }
@@ -128,13 +131,13 @@ public class FiguraTexture extends SimpleTexture {
             backup.close();
 
         super.close();
-        // Quasar MC: unregister on the next render-thread task, not right now. TextureManager.close() (game exit)
-        // and release() call this while iterating or editing the same map, and removing from it here threw a
-        // ConcurrentModificationException on every exit ("Shutdown failure!" crash report). Only remove the entry if
-        // it is still this texture: a reloaded avatar may have registered a new texture under the same name.
-        Identifier location = this.getLocation();
-        Minecraft.getInstance().execute(() ->
-                ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(location, this));
+        // Quasar MC: TextureManager.close() (game exit) closes every texture while iterating byPath; removing from
+        // the map inside that loop threw a ConcurrentModificationException ("Shutdown failure!" crash report). The
+        // whole map is discarded on exit anyway, so skip the removal then. (Minecraft.execute() runs immediately on
+        // the render thread, so deferring with it did not help.) Only remove the entry if it is still this texture:
+        // a reloaded avatar may have registered a new texture under the same name.
+        if (!textureManagerClosing)
+            ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(this.getLocation(), this);
     }
 
     public void uploadIfDirty(boolean clamp, boolean blur) {
