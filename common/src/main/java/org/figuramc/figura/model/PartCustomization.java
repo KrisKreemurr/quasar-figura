@@ -6,6 +6,7 @@ import org.figuramc.figura.math.matrix.FiguraMat4;
 import org.figuramc.figura.math.vector.FiguraVec3;
 import org.figuramc.figura.model.rendering.texture.FiguraRenderTypes;
 
+import java.util.Stack;
 
 public class PartCustomization {
 
@@ -394,74 +395,34 @@ public class PartCustomization {
         GROUP
     }
 
-    /** Quasar MC: the live pivot vector, for read-only use in hot render paths (getPivot() copies). */
-    public FiguraVec3 pivotView() {
-        return pivot;
-    }
-
-    /** Quasar MC: puts animation values back to a fresh object's defaults (used when a pooled entry is reused). */
-    private void resetAnim() {
-        animPos.set(0, 0, 0);
-        animRot.set(0, 0, 0);
-        animScale.set(1, 1, 1);
-    }
-
-    /** A detached copy of this customization, safe to keep after the stack entry it came from is reused. */
-    public PartCustomization snapshot() {
-        PartCustomization copy = new PartCustomization();
-        copyTo(copy);
-        copy.animPos.set(animPos);
-        copy.animRot.set(animRot);
-        copy.animScale.set(animScale);
-        return copy;
-    }
-
-    /**
-     * Quasar MC: the stack used to allocate a new PartCustomization (about twenty vectors and matrices) for
-     * every part on every frame - the largest source of garbage in a profiled session. Entries are now pooled
-     * by depth and overwritten in place. An entry stays valid until it is popped; anything that keeps a
-     * customization past that must take a {@link #snapshot()}.
-     */
     public static class PartCustomizationStack {
 
-        private final java.util.ArrayList<PartCustomization> pool = new java.util.ArrayList<>();
-        private int top = 0;
-
-        {
-            pool.add(new PartCustomization());
-        }
+        private final Stack<PartCustomization> stack = new Stack<>() {{
+            add(new PartCustomization());
+        }};
 
         public void push(PartCustomization customization) {
-            PartCustomization next;
-            if (top + 1 < pool.size()) {
-                next = pool.get(top + 1);
-                next.resetAnim();
-            } else {
-                next = new PartCustomization();
-                pool.add(next);
-            }
-
             // copy stack
-            pool.get(top).copyTo(next);
+            PartCustomization newCustomization = new PartCustomization();
+            stack.peek().copyTo(newCustomization);
 
             // modify
-            next.modify(customization);
+            newCustomization.modify(customization);
 
-            top++;
+            // add
+            stack.push(newCustomization);
         }
 
         public void pop() {
-            if (top == 0)
-                throw new java.util.EmptyStackException();
-            top--;
+            stack.pop();
         }
 
         public PartCustomization peek() {
-            return pool.get(top);
+            return stack.peek();
         }
 
         public boolean isEmpty() {
-            return top == 0;
+            return stack.size() == 1;
         }
     }
 }
