@@ -82,7 +82,19 @@ public class NetworkStuff {
             downloadRate = new RefilledNumber();
     private static int maxAvatarSize = Integer.MAX_VALUE;
 
+    /// Quasar MC: launch with -Dquasar.figura.offline=true to never contact Figura's servers (local avatars only).
+    /// For diagnosing freezes that start right after "Connected to Figura ws backend".
+    public static final boolean QUASAR_OFFLINE = Boolean.getBoolean("quasar.figura.offline");
+    private static boolean quasarOfflineLogged;
+
     public static void tick() {
+        if (QUASAR_OFFLINE) {
+            if (!quasarOfflineLogged) {
+                quasarOfflineLogged = true;
+                FiguraMod.LOGGER.info("[Quasar] Figura backend disabled (-Dquasar.figura.offline=true): not connecting");
+            }
+            return;
+        }
         //limits
         uploadRate.tick();
         downloadRate.tick();
@@ -172,12 +184,14 @@ public class NetworkStuff {
 
 
     public static void auth() {
+        if (QUASAR_OFFLINE) return;
         authCheck = RECONNECT;
         AuthHandler.auth(false);
         fetchMOTD();
     }
 
     public static void reAuth() {
+        if (QUASAR_OFFLINE) return;
         authCheck = RECONNECT;
         AuthHandler.auth(true);
         fetchMOTD();

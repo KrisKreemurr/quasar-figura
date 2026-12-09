@@ -17,6 +17,8 @@ import java.lang.management.ThreadInfo;
  */
 public final class QuasarFreezeWatchdog {
     private static final long STALL_MS = 10_000;
+    /// Quasar MC: bumped with fixes that matter for freeze reports, so a log shows which jar the player runs
+    private static final String BUILD = "freeze-fix-3 (toasts+subscriptions on render thread, offline switch)";
     private static volatile long lastFrame = System.currentTimeMillis();
     private static volatile boolean inWorld;
     private static volatile boolean dumped;
@@ -42,7 +44,7 @@ public final class QuasarFreezeWatchdog {
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY);
         t.start();
-        FiguraMod.LOGGER.info("[Quasar] freeze watchdog armed (dumps all threads to this log after {} s without a frame)", STALL_MS / 1000);
+        FiguraMod.LOGGER.info("[Quasar] freeze watchdog armed (dumps all threads to this log after {} s without a frame) [build: {}]", STALL_MS / 1000, BUILD);
     }
 
     private static void run() {

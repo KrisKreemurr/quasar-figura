@@ -46,7 +46,8 @@ public class S2CMessageHandler {
     private static void auth() {
         FiguraMod.LOGGER.info("Connected to " + FiguraMod.MOD_NAME + " ws backend");
         NetworkStuff.backendStatus = 3;
-        NetworkStuff.subscribeAll();
+        // Quasar MC: SUBSCRIPTIONS is a plain list the render thread edits every tick; walk it there, not here
+        net.minecraft.client.Minecraft.getInstance().execute(NetworkStuff::subscribeAll);
         if (Configs.CONNECTION_TOASTS.value)
             FiguraToast.sendToast(FiguraText.of("backend.connected"));
     }
