@@ -53,27 +53,40 @@ public final class QuasarFreezeWatchdog {
                 return;
             }
             long stalled = System.currentTimeMillis() - lastFrame;
-            if (!inWorld || dumped || stalled < STALL_MS) continue;
-            dumped = true;
-            try {
-                StringBuilder sb = new StringBuilder();
-                sb.append("[Quasar] no frame for ").append(stalled / 1000)
-                        .append(" s while in a world; thread dump follows (send this log to the pack developer)\n");
-                for (ThreadInfo info : ManagementFactory.getThreadMXBean().dumpAllThreads(true, true)) {
-                    sb.append('"').append(info.getThreadName()).append("\" ").append(info.getThreadState());
-                    if (info.getLockName() != null) sb.append(" on ").append(info.getLockName());
-                    if (info.getLockOwnerName() != null) sb.append(" owned by \"").append(info.getLockOwnerName()).append('"');
-                    if (info.isInNative()) sb.append(" (in native)");
-                    sb.append('\n');
-                    // ThreadInfo.toString() cuts stacks at 8 frames: print all of them
-                    for (StackTraceElement e : info.getStackTrace()) sb.append("\tat ").append(e).append('\n');
-                    sb.append('\n');
-                }
-                FiguraMod.LOGGER.error(sb.toString());
-                System.err.println(sb); // also to the launcher's console, in case the log file isn't flushed
-            } catch (Throwable t) {
-                FiguraMod.LOGGER.error("[Quasar] freeze watchdog could not dump threads", t);
+            if (!inWorld || stalled < STALL_MS) continue;
+            // a plain line first: needs no safepoint, so it shows up even if the dump below can't run (a JVM-wide
+            // hang blocks thread dumps), and repeats while the freeze lasts so a killed game still shows how long
+            if (!dumped || (stalled / 1000) % 10 < 2) { // first time, then about every 10 s
+                String alive = "[Quasar] no frame for " + stalled / 1000 + " s while in a world (watchdog alive)";
+                FiguraMod.LOGGER.error(alive);
+                System.err.println(alive);
             }
+            if (dumped) continue;
+            dumped = true;
+            Thread dumper = new Thread(QuasarFreezeWatchdog::dump, "Quasar Freeze Dump");
+            dumper.setDaemon(true);
+            dumper.start();
+        }
+    }
+
+    private static void dump() {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("[Quasar] thread dump follows (send this log to the pack developer)\n");
+            for (ThreadInfo info : ManagementFactory.getThreadMXBean().dumpAllThreads(true, true)) {
+                sb.append('"').append(info.getThreadName()).append("\" ").append(info.getThreadState());
+                if (info.getLockName() != null) sb.append(" on ").append(info.getLockName());
+                if (info.getLockOwnerName() != null) sb.append(" owned by \"").append(info.getLockOwnerName()).append('"');
+                if (info.isInNative()) sb.append(" (in native)");
+                sb.append('\n');
+                // ThreadInfo.toString() cuts stacks at 8 frames: print all of them
+                for (StackTraceElement e : info.getStackTrace()) sb.append("\tat ").append(e).append('\n');
+                sb.append('\n');
+            }
+            FiguraMod.LOGGER.error(sb.toString());
+            System.err.println(sb); // also to the launcher's console, in case the log file isn't flushed
+        } catch (Throwable t) {
+            FiguraMod.LOGGER.error("[Quasar] freeze watchdog could not dump threads", t);
         }
     }
 }
