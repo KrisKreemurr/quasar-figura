@@ -21,7 +21,12 @@ public class FiguraFeatureRenderer extends RenderTypeFeatureRenderer<FiguraSubmi
         for (FiguraSubmission submission : submissions) {
             if (submission.avatar() == null)
                 continue;
-            submission.renderer().apply(submission.avatar(), submission.renderState(), bufferSource);
+            org.figuramc.figura.quasar.QuasarTint.active = submission.tint();
+            try {
+                submission.renderer().apply(submission.avatar(), submission.renderState(), bufferSource);
+            } finally {
+                org.figuramc.figura.quasar.QuasarTint.active = -1;
+            }
         }
     }
 }

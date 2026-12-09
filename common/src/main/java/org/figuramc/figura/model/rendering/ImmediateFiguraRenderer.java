@@ -710,13 +710,18 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
 
         int overlay = customization.overlay;
         int light = vertexData.fullBright ? LightCoordsUtil.FULL_BRIGHT : customization.light;
+        // Quasar MC: Quasium's colored-light tint (glowing parts: emissive layer or full-bright keep their own color)
+        int tint = vertexData.fullBright || !vertexData.primary ? -1 : org.figuramc.figura.quasar.QuasarTint.active;
+        final float tr = tint == -1 ? 1f : ((tint >> 16) & 0xFF) / 255f;
+        final float tg = tint == -1 ? 1f : ((tint >> 8) & 0xFF) / 255f;
+        final float tb = tint == -1 ? 1f : (tint & 0xFF) / 255f;
 
         VERTEX_BUFFER.getBufferFor(vertexData.renderType, vertexData.primary, vertexConsumer -> {
             final FiguraMat4 pm = customization.positionMatrix;
             final FiguraMat3 nm = customization.normalMatrix;
             final FiguraMat3 um = customization.uvMatrix;
             final double offset = vertexData.vertexOffset;
-            final float r = (float) vertexData.color.x, g = (float) vertexData.color.y, b = (float) vertexData.color.z;
+            final float r = (float) vertexData.color.x * tr, g = (float) vertexData.color.y * tg, b = (float) vertexData.color.z * tb;
             final float a = customization.alpha;
 
             for (int i = 0; i < vertCount; i++) {

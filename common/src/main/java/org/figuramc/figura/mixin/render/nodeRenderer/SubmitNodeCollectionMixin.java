@@ -25,6 +25,7 @@ public class SubmitNodeCollectionMixin implements NodeCollectorExtension {
     @SuppressWarnings("unchecked")
     public <S extends EntityRenderState> void submitFiguraModel(Avatar avatar, S renderState, TriFunction<Avatar, S, FiguraBufferSource, Void> renderer) {
         ((SubmitNodeCollection) (Object) this).submitSpecial(RenderPhaseKeys.SOLID,
-                new FiguraSubmission(avatar, renderState, (TriFunction<Avatar, EntityRenderState, FiguraBufferSource, Void>) (TriFunction<?, ?, ?, ?>) renderer));
+                new FiguraSubmission(avatar, renderState, (TriFunction<Avatar, EntityRenderState, FiguraBufferSource, Void>) (TriFunction<?, ?, ?, ?>) renderer,
+                        org.figuramc.figura.quasar.QuasarTint.capture()));
     }
 }
