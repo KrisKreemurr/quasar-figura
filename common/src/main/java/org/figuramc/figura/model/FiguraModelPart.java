@@ -44,6 +44,9 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     public int boneIndex = -1;
     /// Quasar MC: bone weights, if this is a mesh inside an armature
     public SkinnedMesh skin;
+    // Quasar MC: smoothing set at load time (see SmoothShading)
+    public float smoothAngle = -1;
+    public String smoothGroup;
 
     public final PartCustomization customization;
     public PartCustomization savedCustomization;

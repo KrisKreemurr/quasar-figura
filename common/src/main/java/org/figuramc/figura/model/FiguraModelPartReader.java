@@ -102,7 +102,12 @@ public class FiguraModelPartReader {
         if (partCompound.contains("smo"))
             smoothNormals = partCompound.getBooleanOr("smo", false);
 
-        if (Configs.FORCE_SMOOTH_AVATAR.value || (smoothNormals && !vertices.isEmpty()))
+        // Quasar MC: smooth by angle and smoothing groups are applied once the whole tree is read
+        float smoothAngle = partCompound.contains("sma") ? partCompound.getFloatOr("sma", 40f) : -1;
+        String smoothGroup = partCompound.contains("sgr") ? partCompound.getStringOr("sgr", "") : "";
+        boolean deferredSmoothing = !vertices.isEmpty() && (smoothAngle >= 0 || !smoothGroup.isEmpty());
+
+        if (!deferredSmoothing && (Configs.FORCE_SMOOTH_AVATAR.value || (smoothNormals && !vertices.isEmpty())))
             smoothfy(vertices);
 
         // Read children
@@ -120,6 +125,12 @@ public class FiguraModelPartReader {
 
         for (FiguraModelPart child : children)
             child.parent = result;
+
+        // Quasar MC: smoothing done after the tree is read (needs every part's rest transform)
+        if (deferredSmoothing) {
+            result.smoothAngle = smoothAngle >= 0 ? smoothAngle : (smoothNormals ? 180f : 0f);
+            result.smoothGroup = smoothGroup.isEmpty() ? null : smoothGroup;
+        }
 
         // Quasar MC: armature skinning
         result.skin = skin;
@@ -221,6 +232,10 @@ public class FiguraModelPartReader {
                 }
             }
         }
+
+        // Quasar MC: smooth by angle / smoothing groups, once the whole model tree is read
+        if (inheritedFormatVersion == null)
+            SmoothShading.apply(result);
 
         return result;
     }

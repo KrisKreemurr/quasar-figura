@@ -376,6 +376,10 @@ public class BlockbenchCommonTypes {
         // default "flat", alternative "smooth"
         // smooth: set 'smo' to true (note: since meshes aren't groups, only setting it if true is fine)
         String shading;
+        // Quasar MC: "auto" shading (Blender-style smooth by angle) and cross-mesh smoothing groups,
+        // both added by the Quasar Blockbench plugin
+        @Nullable Float smooth_angle;
+        @Nullable String smoothing_group;
 
         @Override
         public @Nullable CompoundTag toNBT(BlockbenchParser2.Intermediary context) {
@@ -384,6 +388,12 @@ public class BlockbenchCommonTypes {
 
             if (Objects.equals(shading, "smooth"))
                 tag.putBoolean("smo", true);
+            if (Objects.equals(shading, "auto")) {
+                tag.putBoolean("smo", true);
+                tag.putFloat("sma", smooth_angle != null ? smooth_angle : 40f);
+            }
+            if (smoothing_group != null && !smoothing_group.isBlank())
+                tag.putString("sgr", smoothing_group.trim());
 
             CompoundTag meshData = new CompoundTag();
 
