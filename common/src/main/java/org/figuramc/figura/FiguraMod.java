@@ -141,6 +141,11 @@ public class FiguraMod {
      * @param message - text to send
      */
     public static void sendChatMessage(Component message) {
+        // Quasar MC: the websocket thread sends backend chat messages; the chat HUD is render-thread only
+        if (!Minecraft.getInstance().isSameThread()) {
+            Minecraft.getInstance().execute(() -> sendChatMessage(message));
+            return;
+        }
         if (Minecraft.getInstance().gui != null) {
             parseMessages = false;
             Minecraft.getInstance().gui.hud.getChat().addClientSystemMessage(TextUtils.replaceTabs(message));

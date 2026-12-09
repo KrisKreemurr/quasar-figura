@@ -133,6 +133,17 @@ public class FiguraToast implements Toast {
     }
 
     public static void sendToast(Object title, Object message, ToastType type) {
+        // Quasar MC: toasts are sent from Figura's websocket thread too ("Connected", backend notices). The toast
+        // manager's queue is a plain ArrayDeque the render thread edits every frame; adding to it from another
+        // thread could corrupt it and leave the render thread looping forever, which also stalls every other
+        // thread at the next GC safepoint: a total freeze (no sound, nothing logged) right after connecting.
+        Minecraft mc = Minecraft.getInstance();
+        if (!mc.isSameThread()) {
+            ToastType t = type;
+            mc.execute(() -> sendToast(title, message, t));
+            return;
+        }
+
         Component text = title instanceof Component t ? t : Component.translatable(title.toString());
         Component text2 = message instanceof Component m ? m : Component.translatable(message.toString());
 
