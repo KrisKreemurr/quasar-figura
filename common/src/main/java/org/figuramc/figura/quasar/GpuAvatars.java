@@ -179,7 +179,36 @@ public final class GpuAvatars {
         t.putFloat(o + 96, (float) (um.v11 * uScale)); t.putFloat(o + 100, (float) (um.v12 * vScale)); t.putFloat(o + 104, (float) um.v13); t.putFloat(o + 108, 0f);
         t.putFloat(o + 112, (float) (um.v21 * uScale)); t.putFloat(o + 116, (float) (um.v22 * vScale)); t.putFloat(o + 120, (float) um.v23); t.putFloat(o + 124, 0f);
         m.used++;
+        gpuParts++;
         return true;
+    }
+
+    // ---- F3 ----
+    private static long gpuParts, gpuDraws, statFrames, statStart;
+    private static String line = "GPU avatars: off";
+
+    /** Once per frame (FiguraTimings.endFrame). */
+    public static void endFrame() {
+        statFrames++;
+    }
+
+    public static String f3Line() {
+        long now = System.nanoTime();
+        if (now - statStart > 2_000_000_000L) {
+            long f = Math.max(1, statFrames);
+            int meshes = 0, slots = 0;
+            for (Mesh m : MESHES.values()) {
+                meshes += m.groups.size();
+                slots += m.slots.size();
+            }
+            line = failed ? "GPU avatars: FAILED (see log), CPU path"
+                    : !enabled ? "GPU avatars: off (create an empty figura-gpu file in the game folder)"
+                    : String.format(java.util.Locale.ROOT, "GPU avatars: ON, %.1f parts/frame on GPU, %.1f draws/frame, %d avatars, %d meshes, %d part slots",
+                    (double) gpuParts / f, (double) gpuDraws / f, MESHES.size(), meshes, slots);
+            gpuParts = gpuDraws = statFrames = 0;
+            statStart = now;
+        }
+        return line;
     }
 
     /** End of one avatar draw: upload new meshes if needed, the part table, and queue the GPU draws. */
@@ -196,6 +225,7 @@ public final class GpuAvatars {
                 // index storage must exist before the render pass opens
                 RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(g.vertexCount / 4 * 6);
                 out.add(new Draw(g.buffer, g.vertexCount, parts, g.renderType.prepare()));
+                gpuDraws++;
             }
         } catch (Throwable t) {
             fail("preparing a GPU avatar draw", t);
