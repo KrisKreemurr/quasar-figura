@@ -18,7 +18,7 @@ import java.lang.management.ThreadInfo;
 public final class QuasarFreezeWatchdog {
     private static final long STALL_MS = 10_000;
     /// Quasar MC: bumped with fixes that matter for freeze reports, so a log shows which jar the player runs
-    private static final String BUILD = "skin-fast-2 + gpu-avatars-spike-2 (file figura-gpu, F3 status line)";
+    private static final String BUILD = "gpu-avatars-spike-2 + exit-guard-1 (names threads that block exit, ends process 30 s after stop)";
     private static volatile long lastFrame = System.currentTimeMillis();
     private static volatile boolean inWorld;
     private static volatile boolean dumped;
@@ -26,7 +26,27 @@ public final class QuasarFreezeWatchdog {
     private static volatile int frames;          // render thread is the only writer
     private static volatile long worldSince;     // when the current world started drawing, 0 = none
 
+    private static volatile long shutdownSince;
+    private static volatile boolean shutdownLogged;
+
     private QuasarFreezeWatchdog() {}
+
+    /// Non-daemon threads still alive after the game stopped: these keep the JVM from exiting.
+    private static void logBlockers() {
+        StringBuilder sb = new StringBuilder("[Quasar] game stopped 10 s ago; threads keeping Java alive (non-daemon):\n");
+        int n = 0;
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            Thread t = e.getKey();
+            if (t.isDaemon() || !t.isAlive() || t.getName().equals("DestroyJavaVM")) continue;
+            n++;
+            sb.append('"').append(t.getName()).append("\" ").append(t.getState())
+                    .append(" (thread group: ").append(t.getThreadGroup() == null ? "-" : t.getThreadGroup().getName()).append(")\n");
+            StackTraceElement[] st = e.getValue();
+            for (int i = 0; i < Math.min(st.length, 25); i++) sb.append("\tat ").append(st[i]).append('\n');
+        }
+        if (n == 0) sb.append("(none - something else, e.g. a shutdown hook, is holding the exit)\n");
+        FiguraMod.LOGGER.error(sb.toString());
+    }
 
     /** Render thread, end of every frame. */
     public static void frame() {
@@ -62,6 +82,24 @@ public final class QuasarFreezeWatchdog {
                 return;
             }
             long now = System.currentTimeMillis();
+            // the game is shutting down (Minecraft.stop ran): not a freeze. Name the threads that keep Java alive,
+            // then end the process if it still hasn't exited (the world was saved before this point)
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc != null && !mc.isRunning()) {
+                if (shutdownSince == 0) shutdownSince = now;
+                long waited = now - shutdownSince;
+                if (waited >= 10_000 && !shutdownLogged) {
+                    shutdownLogged = true;
+                    logBlockers();
+                }
+                if (waited >= 30_000) {
+                    String msg = "[Quasar] game stopped 30 s ago but Java is still running (threads above); ending the process";
+                    FiguraMod.LOGGER.error(msg);
+                    System.err.println(msg);
+                    Runtime.getRuntime().halt(0);
+                }
+                continue;
+            }
             // heartbeat for the first 2 minutes in a world: tells "game loop still running, only the picture froze"
             // (frame count keeps growing) apart from "render loop stuck" (no-frame lines) and "whole game stuck"
             // (nothing at all after joining)
