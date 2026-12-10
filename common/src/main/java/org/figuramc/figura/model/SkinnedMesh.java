@@ -181,6 +181,10 @@ public class SkinnedMesh {
             }
         }
 
+        // Quasar MC: the same pose as the last deform (a second draw in the same frame, e.g. the player shadow map,
+        // or a pose that didn't change between frames): the moved vertices are still in `output`, reuse them
+        if (sameAsLast(source)) return output;
+
         // 2. blend the skin matrices per source vertex
         if (dualQuat) blendDualQuaternions();
         else for (int v = 0; v < sourceCount; v++) {
@@ -242,7 +246,38 @@ public class SkinnedMesh {
         // drop lists for textures the mesh no longer has
         if (output.size() != source.size())
             output.keySet().retainAll(source.keySet());
+        lastSource = source;
+        lastDualQuat = dualQuat;
         return output;
+    }
+
+    // ---- Quasar MC: reuse the last deform when the pose is unchanged ----
+    /// the 12 meaningful values of every bone's skin matrix at the last full deform
+    private double[] lastSkin = new double[0];
+    private Map<Integer, List<Vertex>> lastSource;
+    private boolean lastDualQuat;
+
+    /// true if this deform's skin matrices equal the last full deform's; records them otherwise
+    private boolean sameAsLast(Map<Integer, List<Vertex>> source) {
+        int n = skin.length * 12;
+        boolean same = lastSource == source && lastDualQuat == dualQuat && lastSkin.length == n && !output.isEmpty();
+        if (lastSkin.length != n) lastSkin = new double[n];
+        for (int b = 0; b < skin.length; b++) {
+            FiguraMat4 m = skin[b];
+            int o = b * 12;
+            if (m == null || bones[b] == null) continue;
+            double[] l = lastSkin;
+            if (l[o] != m.v11 || l[o + 1] != m.v12 || l[o + 2] != m.v13 || l[o + 3] != m.v14
+                    || l[o + 4] != m.v21 || l[o + 5] != m.v22 || l[o + 6] != m.v23 || l[o + 7] != m.v24
+                    || l[o + 8] != m.v31 || l[o + 9] != m.v32 || l[o + 10] != m.v33 || l[o + 11] != m.v34) {
+                same = false;
+                l[o] = m.v11; l[o + 1] = m.v12; l[o + 2] = m.v13; l[o + 3] = m.v14;
+                l[o + 4] = m.v21; l[o + 5] = m.v22; l[o + 6] = m.v23; l[o + 7] = m.v24;
+                l[o + 8] = m.v31; l[o + 9] = m.v32; l[o + 10] = m.v33; l[o + 11] = m.v34;
+            }
+        }
+        if (!same) lastSource = null; // a full deform follows and sets it again
+        return same;
     }
     // ---- Quasar MC: dual quaternion skinning ----
 
