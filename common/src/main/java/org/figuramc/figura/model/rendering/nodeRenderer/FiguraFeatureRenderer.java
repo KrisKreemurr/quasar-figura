@@ -31,7 +31,7 @@ public class FiguraFeatureRenderer extends RenderTypeFeatureRenderer<FiguraSubmi
     }
 
     @Override
-    public void executeGroup(FeatureFrameContext context, @org.jspecify.annotations.Nullable net.minecraft.client.renderer.oit.OitStage stage,
+    public void executeGroup(FeatureFrameContext context, net.minecraft.client.renderer.oit.OitStage stage,
                              com.mojang.renderpearl.api.commands.RenderPass renderPass, int groupIndex, List<FiguraSubmission> submits, boolean strictlyOrdered) {
         super.executeGroup(context, stage, renderPass, groupIndex, submits, strictlyOrdered);
         if (stage == null && groupIndex < gpuDraws.size())
