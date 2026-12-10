@@ -662,7 +662,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     /// Quasar MC: plain cutout parts drawn from the avatar's GPU mesh (see GpuAvatars); false = use the CPU path
     private boolean quasarPushGpu(int faceCount, VertexData data, PartCustomization customization, FiguraTextureSet textureSet, List<Vertex> vertices) {
         if (!quasarGpuPass || quasarGpuPart == null || translucent || glowing || data.fullBright || data.vertexOffset != 0
-                || customization.getPrimaryRenderType() != FiguraRenderTypes.CUTOUT || faceCount * 4 != vertices.size())
+                || !quasarGpuType(customization.getPrimaryRenderType()) || faceCount * 4 != vertices.size())
             return false;
         int tint = org.figuramc.figura.quasar.QuasarTint.active;
         float tr = tint == -1 ? 1f : ((tint >> 16) & 0xFF) / 255f;
@@ -672,6 +672,12 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 customization.positionMatrix, customization.uvMatrix, 1.0 / textureSet.getWidth(), 1.0 / textureSet.getHeight(),
                 (float) data.color.x * tr, (float) data.color.y * tg, (float) data.color.z * tb, customization.alpha,
                 customization.light, customization.overlay);
+    }
+
+    /// render types whose vanilla pipeline is a plain entity pipeline the GPU avatar shader can stand in for
+    private static boolean quasarGpuType(FiguraRenderTypes t) {
+        return t == FiguraRenderTypes.CUTOUT || t == FiguraRenderTypes.CUTOUT_CULL
+                || t == FiguraRenderTypes.TRANSLUCENT || t == FiguraRenderTypes.TRANSLUCENT_CULL;
     }
 
     private VertexData getTexture(PartCustomization customization, FiguraTextureSet textureSet, boolean primary) {

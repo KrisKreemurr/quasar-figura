@@ -55,8 +55,18 @@ public final class GpuAvatars {
             .build();
     private static final int STRIDE = FORMAT.getVertexSize();
 
-    private static RenderPipeline pipeline;
+    /// GPU variant of each vanilla pipeline a drawn render type uses (cutout, translucent, ...), same state/defines
+    private static final Map<RenderPipeline, RenderPipeline> PIPELINES = new IdentityHashMap<>();
     private static boolean failed;
+
+    private static RenderPipeline gpuPipeline(RenderPipeline base) {
+        return PIPELINES.computeIfAbsent(base, b -> b.toBuilder()
+                .withLocation(Identifier.parse("figura:pipeline/gpu_avatar_" + b.getLocation().getPath().replace('/', '_')))
+                .withVertexShader(Identifier.parse("figura:core/gpu_avatar"))
+                .withVertexBinding(0, FORMAT)
+                .withBindGroupLayout(BindGroupLayout.builder().withUniform("FiguraParts", UniformType.UNIFORM_BUFFER).build())
+                .build());
+    }
 
     // ---- switch ----
     private static boolean enabled;
@@ -268,19 +278,11 @@ public final class GpuAvatars {
     public static void execute(RenderPass pass, List<Draw> draws) {
         if (draws == null || draws.isEmpty() || failed) return;
         try {
-            if (pipeline == null) {
-                pipeline = RenderPipelines.ENTITY_CUTOUT.toBuilder()
-                        .withLocation(Identifier.parse("figura:pipeline/gpu_avatar_cutout"))
-                        .withVertexShader(Identifier.parse("figura:core/gpu_avatar"))
-                        .withVertexBinding(0, FORMAT)
-                        .withBindGroupLayout(BindGroupLayout.builder().withUniform("FiguraParts", UniformType.UNIFORM_BUFFER).build())
-                        .build();
-            }
             RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
             for (Draw d : draws) {
                 int indices = d.vertexCount() / 4 * 6;
                 pass.pushDebugGroup(() -> "Figura GPU avatar");
-                pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+                pass.setPipeline(RenderSystem.getCompiledPipeline(gpuPipeline(d.renderType().pipeline())));
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", d.renderType().dynamicTransforms());
                 for (PreparedRenderType.Texture tex : d.renderType().textures())
