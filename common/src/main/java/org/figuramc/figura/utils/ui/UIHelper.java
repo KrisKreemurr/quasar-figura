@@ -330,7 +330,19 @@ public final class UIHelper {
     }
 
     public static void enableBlend() {
-        GlStateManager._blendFuncSeparate(770, 771, 1, 0);
+        // Quasar MC: blending comes from the render pipeline on 26.x; the raw GL call only works if an OpenGL
+        // context happens to be current. On Vulkan without NeoForge's GL loading screen there is none, and LWJGL
+        // aborts the JVM ("No context is current") the first time any Figura menu or toast draws.
+        if (glAvailable()) GlStateManager._blendFuncSeparate(770, 771, 1, 0);
+    }
+
+    /** Quasar MC: true only if an OpenGL context is current on this thread (raw GL calls are safe). */
+    public static boolean glAvailable() {
+        try {
+            return org.lwjgl.opengl.GL.getCapabilities() != null;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public static void blit(GuiGraphicsExtractor gui, int x, int y, int width, int height, Identifier texture) {

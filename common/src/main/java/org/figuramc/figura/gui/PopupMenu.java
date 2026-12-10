@@ -95,7 +95,7 @@ public class PopupMenu {
             return;
         }
 
-        GlStateManager._disableDepthTest();
+        if (UIHelper.glAvailable()) GlStateManager._disableDepthTest(); // Quasar MC: no GL context on Vulkan
         Matrix3x2fStack pose = gui.pose();
         pose.pushMatrix();
 

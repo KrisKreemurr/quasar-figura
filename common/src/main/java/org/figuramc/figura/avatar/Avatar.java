@@ -694,7 +694,8 @@ public class Avatar {
         stack.last().normal().scale(1, 1, -1);
 
         Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_FLAT);
-        GlStateManager._disableDepthTest();
+        boolean quasarGl = org.figuramc.figura.utils.ui.UIHelper.glAvailable(); // Quasar MC: no GL context on Vulkan
+        if (quasarGl) GlStateManager._disableDepthTest();
 
         renderer.entity = entity;
 
@@ -707,7 +708,7 @@ public class Avatar {
         if (renderer.renderSpecialParts() > 0)
             ((FiguraBufferSource) renderer.bufferSource).endBatch();
 
-        GlStateManager._enableDepthTest();
+        if (quasarGl) GlStateManager._enableDepthTest();
         Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_3D);
         stack.popPose();
 
