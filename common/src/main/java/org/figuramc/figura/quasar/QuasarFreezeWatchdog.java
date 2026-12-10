@@ -18,11 +18,13 @@ import java.lang.management.ThreadInfo;
 public final class QuasarFreezeWatchdog {
     private static final long STALL_MS = 10_000;
     /// Quasar MC: bumped with fixes that matter for freeze reports, so a log shows which jar the player runs
-    private static final String BUILD = "freeze-fix-3 (toasts+subscriptions on render thread, offline switch)";
+    private static final String BUILD = "freeze-fix-4 (heartbeat for the first 2 min in a world)";
     private static volatile long lastFrame = System.currentTimeMillis();
     private static volatile boolean inWorld;
     private static volatile boolean dumped;
     private static volatile boolean started;
+    private static volatile int frames;          // render thread is the only writer
+    private static volatile long worldSince;     // when the current world started drawing, 0 = none
 
     private QuasarFreezeWatchdog() {}
 
@@ -30,6 +32,9 @@ public final class QuasarFreezeWatchdog {
     public static void frame() {
         lastFrame = System.currentTimeMillis();
         inWorld = net.minecraft.client.Minecraft.getInstance().level != null;
+        frames++;
+        if (inWorld && worldSince == 0) worldSince = lastFrame;
+        else if (!inWorld) worldSince = 0;
         if (dumped) {
             dumped = false;
             FiguraMod.LOGGER.warn("[Quasar] frames resumed after a freeze");
@@ -48,13 +53,32 @@ public final class QuasarFreezeWatchdog {
     }
 
     private static void run() {
+        int lastFrames = frames;
+        long lastBeat = System.currentTimeMillis();
         while (true) {
             try {
                 Thread.sleep(2000);
             } catch (InterruptedException e) {
                 return;
             }
-            long stalled = System.currentTimeMillis() - lastFrame;
+            long now = System.currentTimeMillis();
+            // heartbeat for the first 2 minutes in a world: tells "game loop still running, only the picture froze"
+            // (frame count keeps growing) apart from "render loop stuck" (no-frame lines) and "whole game stuck"
+            // (nothing at all after joining)
+            long since = worldSince;
+            if (since != 0 && now - since < 120_000 && now - lastBeat >= 10_000) {
+                int f = frames;
+                String beat = "[Quasar] heartbeat: " + (f - lastFrames) + " frames in the last " + (now - lastBeat) / 1000
+                        + " s, " + (now - since) / 1000 + " s into the world";
+                FiguraMod.LOGGER.info(beat);
+                System.err.println(beat);
+                lastFrames = f;
+                lastBeat = now;
+            } else if (since == 0 || now - since >= 120_000) {
+                lastFrames = frames;
+                lastBeat = now;
+            }
+            long stalled = now - lastFrame;
             if (!inWorld || stalled < STALL_MS) continue;
             // a plain line first: needs no safepoint, so it shows up even if the dump below can't run (a JVM-wide
             // hang blocks thread dumps), and repeats while the freeze lasts so a killed game still shows how long
