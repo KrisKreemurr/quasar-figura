@@ -49,24 +49,31 @@ public final class FiguraTimings {
         double walk = Math.max(0, model - scripts - verts - submit);
         double skinning = smoothedModelMs[3];
         long deforms = skinFull + skinReused;
-        int reusedPct = deforms == 0 ? 0 : (int) (100 * skinReused / deforms);
         if (System.nanoTime() - skinCountStart > 2_000_000_000L) {
-            skinShownPct = reusedPct;
-            skinFull = skinReused = 0;
+            skinShownPct = deforms == 0 ? 0 : (int) (100 * skinReused / deforms);
+            long frames = Math.max(1, skinFrames);
+            skinShownMeshes = (double) deforms / frames;
+            skinShownVerts = skinVerts / frames;
+            skinFull = skinReused = skinVerts = skinFrames = 0;
             skinCountStart = System.nanoTime();
         }
         // vertices = skinning (inside it) + per-part texture/render-type setup; submit = writing the vertices out
-        return String.format(Locale.ROOT, "Figura model split: part scripts %.3f, vertices %.3f (skinning %.3f, %d%% poses reused; setup %.3f), submit %.3f, tree/matrices %.3f",
-                scripts, verts, skinning, skinShownPct, Math.max(0, verts - skinning), submit, walk);
+        return String.format(Locale.ROOT, "Figura model split: part scripts %.3f, vertices %.3f (skinning %.3f: %.1f meshes/frame, %d verts bent/frame, %d%% poses reused; setup %.3f), submit %.3f, tree/matrices %.3f",
+                scripts, verts, skinning, skinShownMeshes, skinShownVerts, skinShownPct, Math.max(0, verts - skinning), submit, walk);
     }
 
-    private static long skinFull, skinReused, skinCountStart;
+    private static long skinFull, skinReused, skinCountStart, skinVerts, skinFrames;
     private static int skinShownPct;
+    private static double skinShownMeshes;
+    private static long skinShownVerts;
 
-    /** A skinned mesh was bent: from scratch, or by reusing an unchanged pose. */
-    public static void countSkin(boolean reused) {
+    /** A skinned mesh was bent: from scratch (with its source vertex count), or by reusing an unchanged pose. */
+    public static void countSkin(boolean reused, int verts) {
         if (reused) skinReused++;
-        else skinFull++;
+        else {
+            skinFull++;
+            skinVerts += verts;
+        }
     }
 
     private FiguraTimings() {}
@@ -81,6 +88,7 @@ public final class FiguraTimings {
 
     /** Called once per frame (end of GameRenderer.render). */
     public static void endFrame() {
+        skinFrames++;
         for (int i = 0; i < frameNanos.length; i++) {
             double ms = frameNanos[i] / 1_000_000.0;
             smoothedMs[i] += (ms - smoothedMs[i]) * SMOOTHING;

@@ -33,9 +33,11 @@ public class SkinnedMesh {
 
     // bound by bindArmature
     private FiguraModelPart[] bones = new FiguraModelPart[0];
-    private FiguraModelPart[][] chains = new FiguraModelPart[0][];
-    private FiguraMat4[] restInverse = new FiguraMat4[0];
+    /// Quasar MC: shared by every mesh of the armature, computes the bones' armature-space skin matrices once per draw
+    private Armature armature;
     private FiguraMat4[] skin = new FiguraMat4[0];
+    /// Quasar MC: per source vertex, the one bone it follows at full weight (-1 = blended from several)
+    private final int[] singleBone;
     /// the mesh part's own rest transform relative to the armature (and its inverse): the vertices are in the
     /// mesh's local space, the skin matrices in armature space, so they are converted in and out with these
     private FiguraMat4 meshRest = FiguraMat4.of(), meshRestInverse = FiguraMat4.of();
@@ -54,6 +56,64 @@ public class SkinnedMesh {
         this.sourceCount = boneIdx.length / N;
         this.blended = new double[sourceCount * 12];
         this.hasBlend = new boolean[sourceCount];
+        this.singleBone = new int[sourceCount];
+        for (int v = 0; v < sourceCount; v++) {
+            int only = -1, used = 0;
+            for (int k = 0; k < N; k++) {
+                if (weights[v * N + k] > 0f && boneIdx[v * N + k] >= 0) {
+                    used++;
+                    only = boneIdx[v * N + k];
+                }
+            }
+            singleBone[v] = used == 1 ? only : -1;
+        }
+    }
+
+    // ---- Quasar MC: one bone computation per draw for all meshes of an armature ----
+    private static long pass;
+
+    /** Called at the start of every avatar draw (main view, shadow map, GUI...). */
+    public static void newPass() {
+        pass++;
+    }
+
+    /// The bones of one armature: each part on any bone's chain once, parents before children.
+    private static final class Armature {
+        final FiguraModelPart[] parts;
+        final int[] parent;
+        final int[] bonePart;
+        final FiguraMat4[] restInverse;
+        final FiguraMat4[] world;
+        final FiguraMat4[] boneSkin;
+        long computedPass = -1;
+
+        Armature(FiguraModelPart[] parts, int[] parent, int[] bonePart, FiguraMat4[] restInverse) {
+            this.parts = parts;
+            this.parent = parent;
+            this.bonePart = bonePart;
+            this.restInverse = restInverse;
+            this.world = new FiguraMat4[parts.length];
+            for (int i = 0; i < parts.length; i++) world[i] = FiguraMat4.of();
+            this.boneSkin = new FiguraMat4[bonePart.length];
+            for (int i = 0; i < bonePart.length; i++) boneSkin[i] = FiguraMat4.of();
+        }
+
+        /// world[i] = world[parent] * local(i): the same product the per-bone chains gave, each part multiplied once
+        void compute() {
+            if (computedPass == pass) return;
+            computedPass = pass;
+            for (int i = 0; i < parts.length; i++) {
+                FiguraMat4 w = world[i];
+                if (parent[i] < 0) w.reset();
+                else w.set(world[parent[i]]);
+                w.rightMultiply(parts[i].customization.positionMatrix);
+            }
+            for (int b = 0; b < bonePart.length; b++) {
+                if (bonePart[b] < 0) continue;
+                boneSkin[b].set(world[bonePart[b]]);
+                boneSkin[b].rightMultiply(restInverse[b]);
+            }
+        }
     }
 
     /// @return skin data for a mesh part, or null if the mesh isn't skinned
@@ -85,25 +145,41 @@ public class SkinnedMesh {
         for (int i : boneMap.keySet()) count = Math.max(count, i + 1);
 
         FiguraModelPart[] bones = new FiguraModelPart[count];
-        FiguraModelPart[][] chains = new FiguraModelPart[count][];
         FiguraMat4[] restInverse = new FiguraMat4[count];
+        // every part on any bone's chain, once, parents before children
+        List<FiguraModelPart> parts = new ArrayList<>();
+        Map<FiguraModelPart, Integer> partIndex = new IdentityHashMap<>();
+        int[] bonePart = new int[count];
+        java.util.Arrays.fill(bonePart, -1);
         for (Map.Entry<Integer, FiguraModelPart> e : boneMap.entrySet()) {
             int i = e.getKey();
             FiguraModelPart bone = e.getValue();
             bones[i] = bone;
-            chains[i] = chainFrom(armature, bone);
+            FiguraModelPart[] chain = chainFrom(armature, bone);
+            for (FiguraModelPart p : chain)
+                if (!partIndex.containsKey(p)) {
+                    partIndex.put(p, parts.size());
+                    parts.add(p);
+                }
+            bonePart[i] = partIndex.get(bone);
 
             FiguraMat4 rest = FiguraMat4.of();
-            for (FiguraModelPart p : chains[i])
+            for (FiguraModelPart p : chain)
                 rest.rightMultiply(restLocal(p));
             restInverse[i] = rest.inverted();
         }
+        int[] parent = new int[parts.size()];
+        for (int i = 0; i < parts.size(); i++) {
+            FiguraModelPart p = parts.get(i).parent;
+            Integer pi = p == null || p == armature ? null : partIndex.get(p);
+            parent[i] = pi == null ? -1 : pi; // chains are added root-first, so a parent's index is always lower
+        }
+        Armature shared = new Armature(parts.toArray(new FiguraModelPart[0]), parent, bonePart, restInverse);
 
         for (FiguraModelPart mesh : meshes) {
             SkinnedMesh s = mesh.skin;
             s.bones = bones;
-            s.chains = chains;
-            s.restInverse = restInverse;
+            s.armature = shared;
             // a mesh with its own position/rotation (e.g. a rotated sphere) has vertices in its local space
             FiguraMat4 meshRest = FiguraMat4.of();
             for (FiguraModelPart p : chainFrom(armature, mesh))
@@ -167,13 +243,11 @@ public class SkinnedMesh {
      */
     public Map<Integer, List<Vertex>> deform(Map<Integer, List<Vertex>> source) {
         // 1. skin matrix of every bone for this frame
+        if (armature == null) return source;
+        armature.compute();
         for (int b = 0; b < bones.length; b++) {
             if (bones[b] == null) continue;
-            chain.reset();
-            for (FiguraModelPart p : chains[b])
-                chain.rightMultiply(p.customization.positionMatrix);
-            skin[b].set(chain);
-            skin[b].rightMultiply(restInverse[b]);
+            skin[b].set(armature.boneSkin[b]);
             // armature space -> the mesh's local space: meshRest^-1 * skin * meshRest
             if (!meshAtOrigin) {
                 skin[b].multiply(meshRestInverse);
@@ -184,15 +258,16 @@ public class SkinnedMesh {
         // Quasar MC: the same pose as the last deform (a second draw in the same frame, e.g. the player shadow map,
         // or a pose that didn't change between frames): the moved vertices are still in `output`, reuse them
         if (sameAsLast(source)) {
-            org.figuramc.figura.quasar.FiguraTimings.countSkin(true);
+            org.figuramc.figura.quasar.FiguraTimings.countSkin(true, sourceCount);
             return output;
         }
-        org.figuramc.figura.quasar.FiguraTimings.countSkin(false);
+        org.figuramc.figura.quasar.FiguraTimings.countSkin(false, sourceCount);
 
         // 2. blend the skin matrices per source vertex
         if (dualQuat) blendDualQuaternions();
         else for (int v = 0; v < sourceCount; v++) {
             int o = v * 12;
+            if (copySingle(v, o)) continue;
             double total = 0;
             for (int k = 0; k < 12; k++) blended[o + k] = 0;
             for (int k = 0; k < N; k++) {
@@ -255,6 +330,18 @@ public class SkinnedMesh {
         return output;
     }
 
+    /// a vertex that follows one bone fully takes that bone's matrix as is (no blending; same result either way)
+    private boolean copySingle(int v, int o) {
+        int b = singleBone[v];
+        if (b < 0 || b >= bones.length || bones[b] == null) return false;
+        FiguraMat4 m = skin[b];
+        blended[o] = m.v11; blended[o + 1] = m.v12; blended[o + 2] = m.v13; blended[o + 3] = m.v14;
+        blended[o + 4] = m.v21; blended[o + 5] = m.v22; blended[o + 6] = m.v23; blended[o + 7] = m.v24;
+        blended[o + 8] = m.v31; blended[o + 9] = m.v32; blended[o + 10] = m.v33; blended[o + 11] = m.v34;
+        hasBlend[v] = true;
+        return true;
+    }
+
     // ---- Quasar MC: reuse the last deform when the pose is unchanged ----
     /// the 12 meaningful values of every bone's skin matrix at the last full deform
     private double[] lastSkin = new double[0];
@@ -298,6 +385,7 @@ public class SkinnedMesh {
         }
 
         for (int v = 0; v < sourceCount; v++) {
+            if (copySingle(v, v * 12)) continue;
             double rx = 0, ry = 0, rz = 0, rw = 0, dx = 0, dy = 0, dz = 0, dw = 0, sx = 0, sy = 0, sz = 0, total = 0;
             int first = -1;
             for (int k = 0; k < N; k++) {

@@ -118,6 +118,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected int commonRender(double vertOffset) {
+        org.figuramc.figura.model.SkinnedMesh.newPass(); // Quasar MC: bone matrices once per draw, shared by all meshes
         // flag rendering state
         this.isRendering = true;
 
