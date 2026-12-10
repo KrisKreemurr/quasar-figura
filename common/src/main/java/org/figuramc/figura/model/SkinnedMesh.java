@@ -183,7 +183,11 @@ public class SkinnedMesh {
 
         // Quasar MC: the same pose as the last deform (a second draw in the same frame, e.g. the player shadow map,
         // or a pose that didn't change between frames): the moved vertices are still in `output`, reuse them
-        if (sameAsLast(source)) return output;
+        if (sameAsLast(source)) {
+            org.figuramc.figura.quasar.FiguraTimings.countSkin(true);
+            return output;
+        }
+        org.figuramc.figura.quasar.FiguraTimings.countSkin(false);
 
         // 2. blend the skin matrices per source vertex
         if (dualQuat) blendDualQuaternions();

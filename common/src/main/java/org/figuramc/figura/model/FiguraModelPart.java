@@ -110,7 +110,12 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
 
     public boolean pushVerticesImmediate(ImmediateFiguraRenderer avatarRenderer, int[] remainingComplexity) {
         // Quasar MC: skinned meshes are bent by their armature's bones every frame
-        Map<Integer, List<Vertex>> verts = skin != null ? skin.deform(vertices) : vertices;
+        Map<Integer, List<Vertex>> verts = vertices;
+        if (skin != null) {
+            long qs = org.figuramc.figura.quasar.FiguraTimings.start();
+            verts = skin.deform(vertices);
+            org.figuramc.figura.quasar.FiguraTimings.stopModel(org.figuramc.figura.quasar.FiguraTimings.ModelPart.SKINNING, qs);
+        }
         for (int i = 0; i < facesByTexture.size(); i++) {
             if (remainingComplexity[0] <= 0)
                 return false;

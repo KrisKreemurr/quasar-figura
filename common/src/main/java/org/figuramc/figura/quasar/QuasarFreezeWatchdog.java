@@ -18,7 +18,7 @@ import java.lang.management.ThreadInfo;
 public final class QuasarFreezeWatchdog {
     private static final long STALL_MS = 10_000;
     /// Quasar MC: bumped with fixes that matter for freeze reports, so a log shows which jar the player runs
-    private static final String BUILD = "skin-reuse-1 (skinned meshes reuse an unchanged pose)";
+    private static final String BUILD = "skin-reuse-2 (F3 splits skinning from setup)";
     private static volatile long lastFrame = System.currentTimeMillis();
     private static volatile boolean inWorld;
     private static volatile boolean dumped;
