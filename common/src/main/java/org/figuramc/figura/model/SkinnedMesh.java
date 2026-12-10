@@ -38,6 +38,8 @@ public class SkinnedMesh {
     private FiguraMat4[] skin = new FiguraMat4[0];
     /// Quasar MC: per source vertex, the one bone it follows at full weight (-1 = blended from several)
     private final int[] singleBone;
+    /// Quasar MC: the bones this mesh's vertices actually use (a finger piece uses a few of the armature's many)
+    private final int[] usedBones;
     /// the mesh part's own rest transform relative to the armature (and its inverse): the vertices are in the
     /// mesh's local space, the skin matrices in armature space, so they are converted in and out with these
     private FiguraMat4 meshRest = FiguraMat4.of(), meshRestInverse = FiguraMat4.of();
@@ -67,6 +69,10 @@ public class SkinnedMesh {
             }
             singleBone[v] = used == 1 ? only : -1;
         }
+        java.util.BitSet usedSet = new java.util.BitSet();
+        for (int i = 0; i < boneIdx.length; i++)
+            if (boneIdx[i] >= 0 && weights[i] > 0f) usedSet.set(boneIdx[i]);
+        this.usedBones = usedSet.stream().toArray();
     }
 
     // ---- Quasar MC: one bone computation per draw for all meshes of an armature ----
@@ -245,8 +251,8 @@ public class SkinnedMesh {
         // 1. skin matrix of every bone for this frame
         if (armature == null) return source;
         armature.compute();
-        for (int b = 0; b < bones.length; b++) {
-            if (bones[b] == null) continue;
+        for (int b : usedBones) {
+            if (b >= bones.length || bones[b] == null) continue;
             skin[b].set(armature.boneSkin[b]);
             // armature space -> the mesh's local space: meshRest^-1 * skin * meshRest
             if (!meshAtOrigin) {
@@ -353,7 +359,8 @@ public class SkinnedMesh {
         int n = skin.length * 12;
         boolean same = lastSource == source && lastDualQuat == dualQuat && lastSkin.length == n && !output.isEmpty();
         if (lastSkin.length != n) lastSkin = new double[n];
-        for (int b = 0; b < skin.length; b++) {
+        for (int b : usedBones) {
+            if (b >= skin.length) continue;
             FiguraMat4 m = skin[b];
             int o = b * 12;
             if (m == null || bones[b] == null) continue;
@@ -379,8 +386,8 @@ public class SkinnedMesh {
     private void blendDualQuaternions() {
         int count = bones.length;
         if (boneDq.length != count * 11) boneDq = new double[count * 11];
-        for (int b = 0; b < count; b++) {
-            if (bones[b] == null) continue;
+        for (int b : usedBones) {
+            if (b >= count || bones[b] == null) continue;
             toDualQuaternion(skin[b], boneDq, b * 11);
         }
 
