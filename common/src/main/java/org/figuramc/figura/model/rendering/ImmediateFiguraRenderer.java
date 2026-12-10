@@ -45,6 +45,11 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     private static final PartCustomization pivotOffsetter = new PartCustomization();
     protected static final VertexBuffer VERTEX_BUFFER = new VertexBuffer();
 
+    /// Quasar MC: the part / texture index being pushed (set by FiguraModelPart), for GPU avatars
+    public org.figuramc.figura.model.FiguraModelPart quasarGpuPart;
+    public int quasarGpuTexture = -1;
+    private boolean quasarGpuPass;
+
     public ImmediateFiguraRenderer(Avatar avatar) {
         super(avatar);
 
@@ -118,6 +123,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected int commonRender(double vertOffset) {
+        quasarGpuPass = org.figuramc.figura.quasar.GpuAvatars.active();
+        if (quasarGpuPass) org.figuramc.figura.quasar.GpuAvatars.beginPass(avatar);
         org.figuramc.figura.model.SkinnedMesh.newPass(); // Quasar MC: bone matrices once per draw, shared by all meshes
         // flag rendering state
         this.isRendering = true;
@@ -196,6 +203,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             FiguraMod.popPushProfiler("secondary");
             VERTEX_BUFFER.consume(false, bufferSource);
             FiguraMod.popProfiler(2);
+            if (quasarGpuPass) org.figuramc.figura.quasar.GpuAvatars.endPass(avatar);
 
             if (bufferSource instanceof FiguraBufferSource bs) {
                 bs.endLastBatch();
@@ -645,10 +653,25 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             return;
         }
 
-        if (primary.renderType != null)
+        if (primary.renderType != null && !quasarPushGpu(faceCount, primary, customization, textureSet, vertices))
             pushToBuffer(faceCount, primary, customization, textureSet, vertices);
         if (secondary.renderType != null)
             pushToBuffer(faceCount, secondary, customization, textureSet, vertices);
+    }
+
+    /// Quasar MC: plain cutout parts drawn from the avatar's GPU mesh (see GpuAvatars); false = use the CPU path
+    private boolean quasarPushGpu(int faceCount, VertexData data, PartCustomization customization, FiguraTextureSet textureSet, List<Vertex> vertices) {
+        if (!quasarGpuPass || quasarGpuPart == null || translucent || glowing || data.fullBright || data.vertexOffset != 0
+                || customization.getPrimaryRenderType() != FiguraRenderTypes.CUTOUT || faceCount * 4 != vertices.size())
+            return false;
+        int tint = org.figuramc.figura.quasar.QuasarTint.active;
+        float tr = tint == -1 ? 1f : ((tint >> 16) & 0xFF) / 255f;
+        float tg = tint == -1 ? 1f : ((tint >> 8) & 0xFF) / 255f;
+        float tb = tint == -1 ? 1f : (tint & 0xFF) / 255f;
+        return org.figuramc.figura.quasar.GpuAvatars.push(avatar, quasarGpuPart, quasarGpuTexture, data.renderType, vertices,
+                customization.positionMatrix, customization.uvMatrix, 1.0 / textureSet.getWidth(), 1.0 / textureSet.getHeight(),
+                (float) data.color.x * tr, (float) data.color.y * tg, (float) data.color.z * tb, customization.alpha,
+                customization.light, customization.overlay);
     }
 
     private VertexData getTexture(PartCustomization customization, FiguraTextureSet textureSet, boolean primary) {

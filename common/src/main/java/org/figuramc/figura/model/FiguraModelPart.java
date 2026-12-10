@@ -120,7 +120,11 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
             if (remainingComplexity[0] <= 0)
                 return false;
             remainingComplexity[0] -= facesByTexture.get(i);
+            // Quasar MC: GPU avatars need to know which part/texture this is (skinned meshes stay on the CPU path)
+            avatarRenderer.quasarGpuPart = skin == null ? this : null;
+            avatarRenderer.quasarGpuTexture = i;
             avatarRenderer.pushFaces(facesByTexture.get(i) + Math.min(remainingComplexity[0], 0), remainingComplexity, textures.get(i), verts.get(i));
+            avatarRenderer.quasarGpuPart = null;
         }
         return true;
     }

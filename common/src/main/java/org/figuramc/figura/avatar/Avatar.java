@@ -1011,6 +1011,7 @@ public class Avatar {
      * also closes and stops this avatar sounds
      */
     public void clean() {
+        org.figuramc.figura.quasar.GpuAvatars.forget(this); // Quasar MC: GPU avatar meshes
         if (renderer != null)
             renderer.invalidate();
 

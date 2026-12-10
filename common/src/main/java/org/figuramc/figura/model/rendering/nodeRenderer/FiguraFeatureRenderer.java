@@ -15,8 +15,36 @@ import java.util.List;
 public class FiguraFeatureRenderer extends RenderTypeFeatureRenderer<FiguraSubmission> {
     public static final FeatureRendererType<FiguraSubmission> TYPE = FeatureRendererType.create("figura_avatar");
 
+    /// Quasar MC: GPU avatar draws per group (index = group index), see GpuAvatars
+    private final java.util.List<java.util.List<org.figuramc.figura.quasar.GpuAvatars.Draw>> gpuDraws = new java.util.ArrayList<>();
+
     @Override
     protected void buildGroup(FeatureFrameContext context, List<FiguraSubmission> submissions) {
+        java.util.List<org.figuramc.figura.quasar.GpuAvatars.Draw> draws = new java.util.ArrayList<>();
+        gpuDraws.add(draws);
+        org.figuramc.figura.quasar.GpuAvatars.currentDraws = draws;
+        try {
+            buildGroupInner(submissions);
+        } finally {
+            org.figuramc.figura.quasar.GpuAvatars.currentDraws = null;
+        }
+    }
+
+    @Override
+    public void executeGroup(FeatureFrameContext context, @org.jspecify.annotations.Nullable net.minecraft.client.renderer.oit.OitStage stage,
+                             com.mojang.renderpearl.api.commands.RenderPass renderPass, int groupIndex, List<FiguraSubmission> submits, boolean strictlyOrdered) {
+        super.executeGroup(context, stage, renderPass, groupIndex, submits, strictlyOrdered);
+        if (stage == null && groupIndex < gpuDraws.size())
+            org.figuramc.figura.quasar.GpuAvatars.execute(renderPass, gpuDraws.get(groupIndex));
+    }
+
+    @Override
+    public void finishExecute(FeatureFrameContext context) {
+        super.finishExecute(context);
+        gpuDraws.clear();
+    }
+
+    private void buildGroupInner(List<FiguraSubmission> submissions) {
         FiguraBufferSource bufferSource = this::getVertexBuilder;
         for (FiguraSubmission submission : submissions) {
             if (submission.avatar() == null)
