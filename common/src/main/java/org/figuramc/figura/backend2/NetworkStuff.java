@@ -84,14 +84,29 @@ public class NetworkStuff {
 
     /// Quasar MC: launch with -Dquasar.figura.offline=true to never contact Figura's servers (local avatars only).
     /// For diagnosing freezes that start right after "Connected to Figura ws backend".
-    public static final boolean QUASAR_OFFLINE = Boolean.getBoolean("quasar.figura.offline");
+    /// or create an empty file named "figura-offline" in the game folder (next to mods/), which is easier than
+    /// editing launcher Java arguments
+    private static Boolean quasarOffline;
     private static boolean quasarOfflineLogged;
 
+    public static boolean quasarOffline() {
+        if (quasarOffline == null) {
+            boolean file = false;
+            try {
+                java.io.File dir = Minecraft.getInstance().gameDirectory;
+                file = dir != null && new java.io.File(dir, "figura-offline").exists();
+            } catch (Throwable ignored) {
+            }
+            quasarOffline = Boolean.getBoolean("quasar.figura.offline") || file;
+        }
+        return quasarOffline;
+    }
+
     public static void tick() {
-        if (QUASAR_OFFLINE) {
+        if (quasarOffline()) {
             if (!quasarOfflineLogged) {
                 quasarOfflineLogged = true;
-                FiguraMod.LOGGER.info("[Quasar] Figura backend disabled (-Dquasar.figura.offline=true): not connecting");
+                FiguraMod.LOGGER.info("[Quasar] Figura backend disabled (figura-offline file or -Dquasar.figura.offline=true): not connecting");
             }
             return;
         }
@@ -184,14 +199,14 @@ public class NetworkStuff {
 
 
     public static void auth() {
-        if (QUASAR_OFFLINE) return;
+        if (quasarOffline()) return;
         authCheck = RECONNECT;
         AuthHandler.auth(false);
         fetchMOTD();
     }
 
     public static void reAuth() {
-        if (QUASAR_OFFLINE) return;
+        if (quasarOffline()) return;
         authCheck = RECONNECT;
         AuthHandler.auth(true);
         fetchMOTD();
