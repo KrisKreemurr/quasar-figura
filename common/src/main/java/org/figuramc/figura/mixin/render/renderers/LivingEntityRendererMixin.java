@@ -204,6 +204,24 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
             figura$transformParts(avatar, model);
 
+            // Quasar MC avatar-rate-1: between updates (and for extra passes) reuse the last build, moved to this pose
+            org.figuramc.figura.model.rendering.ImmediateFiguraRenderer quasarIr =
+                    avatar.renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer ir ? ir : null;
+            boolean quasarSelf = entity == Minecraft.getInstance().player;
+            int quasarKey = org.figuramc.figura.quasar.AvatarRate.key(filter.ordinal(), translucent, glowing,
+                    quasarSelf && Minecraft.getInstance().options.getCameraType().isFirstPerson());
+            if (quasarIr != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
+                    && quasarIr.quasarRateCache.canReplay(quasarKey, quasarExtraPass, org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))) {
+                long tReplay = org.figuramc.figura.quasar.FiguraTimings.start();
+                quasarIr.quasarRateCache.replay(poseStack2.last(), bufferSource);
+                org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.MODEL, tReplay);
+                FiguraMod.popProfiler(3);
+                if (avatar.luaRuntime != null)
+                    avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
+                return null;
+            }
+            boolean quasarRecord = quasarIr != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && !quasarExtraPass;
+
             FiguraMod.popPushProfiler("renderEvent");
             long tEvent = org.figuramc.figura.quasar.FiguraTimings.start();
             if (!quasarExtraPass) avatar.renderEvent(tickDelta, poseMatrix);
@@ -224,7 +242,13 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
                 org.figuramc.figura.quasar.FiguraTimings.countBuild(why);
             }
             long tModel = org.figuramc.figura.quasar.FiguraTimings.start();
-            avatar.render(entity, livingEntityState.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack2, bufferSource, livingEntityState.lightCoords, overlay, model, filter, translucent, glowing);
+            if (quasarRecord) quasarIr.quasarRateCache.begin(quasarKey, poseStack2.last());
+            else if (quasarIr != null && !quasarExtraPass) quasarIr.quasarRateCache.invalidate();
+            try {
+                avatar.render(entity, livingEntityState.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack2, bufferSource, livingEntityState.lightCoords, overlay, model, filter, translucent, glowing);
+            } finally {
+                if (quasarRecord) quasarIr.quasarRateCache.end();
+            }
             org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.MODEL, tModel);
 
             FiguraMod.popPushProfiler("postRenderEvent");

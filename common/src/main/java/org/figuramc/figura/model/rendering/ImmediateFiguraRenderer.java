@@ -46,6 +46,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     protected static final VertexBuffer VERTEX_BUFFER = new VertexBuffer();
 
     /// Quasar MC: the part / texture index being pushed (set by FiguraModelPart), for GPU avatars
+    /** Quasar MC avatar-rate-1: this avatar's recorded build (see AvatarRate) */
+    public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCache = new org.figuramc.figura.quasar.AvatarRate.Cache();
     public org.figuramc.figura.model.FiguraModelPart quasarGpuPart;
     public int quasarGpuTexture = -1;
     private boolean quasarGpuPass;
@@ -123,7 +125,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected int commonRender(double vertOffset) {
-        quasarGpuPass = org.figuramc.figura.quasar.GpuAvatars.active();
+        // Quasar MC: a build being recorded for reuse goes through the normal vertex path only
+        quasarGpuPass = !org.figuramc.figura.quasar.AvatarRate.recording() && org.figuramc.figura.quasar.GpuAvatars.active();
         if (quasarGpuPass) org.figuramc.figura.quasar.GpuAvatars.beginPass(avatar);
         org.figuramc.figura.model.SkinnedMesh.newPass(); // Quasar MC: bone matrices once per draw, shared by all meshes
         // flag rendering state
@@ -146,6 +149,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             shouldRenderPivots = 0;
         else
             shouldRenderPivots = config;
+        // Quasar MC: pivot boxes and separate-part draws aren't reproduced by a recorded build
+        if (shouldRenderPivots != 0 || currentFilterScheme.parentType.isSeparate)
+            org.figuramc.figura.quasar.AvatarRate.invalidateRecording();
 
         // world matrices
         if (allowMatrixUpdate) {
@@ -753,6 +759,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             final double offset = vertexData.vertexOffset;
             final float r = (float) vertexData.color.x * tr, g = (float) vertexData.color.y * tg, b = (float) vertexData.color.z * tb;
             final float a = customization.alpha;
+            final boolean recordNow = org.figuramc.figura.quasar.AvatarRate.recording();
 
             for (int i = 0; i < vertCount; i++) {
                 Vertex vertex = vertices.get(i);
@@ -789,6 +796,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                         .setLight(light)
                         .setNormal((float) tnx, (float) tny, (float) tnz)
                         .setLineWidth(1.0F);
+                if (recordNow)
+                    org.figuramc.figura.quasar.AvatarRate.record((float) px, (float) py, (float) pz, r, g, b, a,
+                            (float) tu, (float) tv, overlay, light, (float) tnx, (float) tny, (float) tnz);
             }
         });
     }
@@ -815,6 +825,9 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             HashMap<RenderType, List<Consumer<VertexConsumer>>> map = primary ? primaryBuffers : secondaryBuffers;
             for (Map.Entry<RenderType, List<Consumer<VertexConsumer>>> entry : map.entrySet()) {
                 RenderType renderType = entry.getKey();
+                org.figuramc.figura.quasar.AvatarRate.beginBatch(renderType, primary);
+                if (renderType == RenderTypes.lines() || renderType == RenderTypes.linesTranslucent())
+                    org.figuramc.figura.quasar.AvatarRate.invalidateRecording();
                 VertexConsumer vertexConsumer = bufferSource.getBuffer(renderType);
                 List<Consumer<VertexConsumer>> consumers = entry.getValue();
                 for (Consumer<VertexConsumer> consumer : consumers)

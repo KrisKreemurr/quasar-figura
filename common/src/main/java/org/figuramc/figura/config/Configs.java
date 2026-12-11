@@ -143,6 +143,10 @@ public class Configs {
             FIRST_PERSON_MATRICES = new ConfigType.BoolConfig("first_person_matrices", RENDERING, true),
             INVENTORY_SCISSOR = new ConfigType.BoolConfig("inventory_scissor", RENDERING, true),
             RENDER_STATS = new ConfigType.BoolConfig("render_stats", RENDERING, true, false);
+    /** Quasar MC avatar-rate-1: how often avatars update (Auto = monitor refresh rate) */
+    public static final ConfigType.EnumConfig
+            AVATAR_RATE_SELF = new ConfigType.EnumConfig("quasar_avatar_rate_self", RENDERING, 0, 7),
+            AVATAR_RATE_OTHERS = new ConfigType.EnumConfig("quasar_avatar_rate_others", RENDERING, 0, 7);
 
     // -- ACTION WHEEL -- // 
 
