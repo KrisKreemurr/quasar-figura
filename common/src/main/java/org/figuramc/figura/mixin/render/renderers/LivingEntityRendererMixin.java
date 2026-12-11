@@ -217,6 +217,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
                 long tReplay = org.figuramc.figura.quasar.FiguraTimings.start();
                 quasarCache.replay(poseStack2.last(), bufferSource);
                 org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.MODEL, tReplay);
+                org.figuramc.figura.quasar.FiguraTimings.stopModel(org.figuramc.figura.quasar.FiguraTimings.ModelPart.REUSE, tReplay);
                 FiguraMod.popProfiler(3);
                 if (avatar.luaRuntime != null)
                     avatar.luaRuntime.vanilla_model.PLAYER.restore(model);

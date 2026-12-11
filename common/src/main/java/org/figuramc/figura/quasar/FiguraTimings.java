@@ -34,7 +34,7 @@ public final class FiguraTimings {
     private static final double[] smoothedMs = new double[Part.values().length];
 
     // Quasar MC: where the MODEL time goes (the rest is walking the part tree and its matrices)
-    public enum ModelPart { PART_SCRIPTS, VERTICES, SUBMIT, SKINNING }
+    public enum ModelPart { PART_SCRIPTS, VERTICES, SUBMIT, SKINNING, REUSE }
     private static final long[] frameModelNanos = new long[ModelPart.values().length];
     private static final double[] smoothedModelMs = new double[ModelPart.values().length];
 
@@ -46,7 +46,8 @@ public final class FiguraTimings {
         double model = ms(Part.MODEL);
         double scripts = smoothedModelMs[0], verts = smoothedModelMs[1], submit = smoothedModelMs[2];
         // part scripts run inside the tree walk, vertices too; so the walk is what's left over
-        double walk = Math.max(0, model - scripts - verts - submit);
+        double reuse = smoothedModelMs[4];
+        double walk = Math.max(0, model - scripts - verts - submit - reuse);
         double skinning = smoothedModelMs[3];
         long deforms = skinFull + skinReused;
         if (System.nanoTime() - skinCountStart > 2_000_000_000L) {
@@ -58,8 +59,8 @@ public final class FiguraTimings {
             skinCountStart = System.nanoTime();
         }
         // vertices = skinning (inside it) + per-part texture/render-type setup; submit = writing the vertices out
-        return String.format(Locale.ROOT, "Figura model split: part scripts %.3f, vertices %.3f (skinning %.3f: %.1f meshes/frame, %d verts bent/frame, %d%% poses reused; setup %.3f), submit %.3f, tree/matrices %.3f",
-                scripts, verts, skinning, skinShownMeshes, skinShownVerts, skinShownPct, Math.max(0, verts - skinning), submit, walk);
+        return String.format(Locale.ROOT, "Figura model split: part scripts %.3f, vertices %.3f (skinning %.3f: %.1f meshes/frame, %d verts bent/frame, %d%% poses reused; setup %.3f), submit %.3f, tree/matrices %.3f, reused builds %.3f",
+                scripts, verts, skinning, skinShownMeshes, skinShownVerts, skinShownPct, Math.max(0, verts - skinning), submit, walk, reuse);
     }
 
     private static long skinFull, skinReused, skinCountStart, skinVerts, skinFrames;
