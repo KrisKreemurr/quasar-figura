@@ -92,8 +92,13 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         // world matrices
         CAMERA_POS_TO_WORLD_MATRIX.set(FiguraRenderer.worldToCameraPosMatrix().invert());
 
-        // calculate each part matrices
-        calculatePartMatrices(root);
+        // calculate each part matrices (Quasar MC: pooled stack entries, nothing escapes this walk)
+        customizationStack.pooled = true;
+        try {
+            calculatePartMatrices(root);
+        } finally {
+            customizationStack.pooled = false;
+        }
 
         // finish rendering
         customizationStack.pop();
@@ -571,13 +576,17 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         queue.add(new Pair<>(currentPosMat, currentNormalMat)); // These are COPIES, so ok to add
     }
 
+    // Quasar MC: scratch matrices; both callers copy the result into the part (savedPartToWorldMat.set)
+    private final FiguraMat4 quasarPeekScratch = FiguraMat4.of();
+    private final FiguraMat4 quasarTranslationScratch = FiguraMat4.of();
+
     protected FiguraMat4 partToWorldMatrices(PartCustomization cust) {
-        FiguraMat4 customizePeek = customizationStack.peek().positionMatrix.copy();
+        FiguraMat4 customizePeek = quasarPeekScratch.set(customizationStack.peek().positionMatrix);
         // Translate by the inverse matrix of the camera position, as of 1.20.5 it is no longer dependent on camera rot.
         customizePeek.multiply(CAMERA_POS_TO_WORLD_MATRIX);
         FiguraVec3 piv = cust.getPivot();
 
-        FiguraMat4 translation = FiguraMat4.of();
+        FiguraMat4 translation = quasarTranslationScratch.reset();
         translation.translate(piv);
         customizePeek.rightMultiply(translation);
 

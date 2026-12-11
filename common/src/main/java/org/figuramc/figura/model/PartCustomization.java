@@ -401,9 +401,24 @@ public class PartCustomization {
             add(new PartCustomization());
         }};
 
+        /**
+         * Quasar MC: reuse one PartCustomization per stack depth instead of a new one (14 vectors + 3 matrices) per
+         * push. Only for walks where nothing keeps a reference to a stack entry after it's popped (the per-frame
+         * matrix update); the render walk captures entries for later vertex writing, so it stays unpooled.
+         */
+        public boolean pooled;
+        private final java.util.ArrayList<PartCustomization> pool = new java.util.ArrayList<>();
+
         public void push(PartCustomization customization) {
             // copy stack
-            PartCustomization newCustomization = new PartCustomization();
+            PartCustomization newCustomization;
+            if (pooled) {
+                int depth = stack.size();
+                while (pool.size() <= depth) pool.add(new PartCustomization());
+                newCustomization = pool.get(depth);
+            } else {
+                newCustomization = new PartCustomization();
+            }
             stack.peek().copyTo(newCustomization);
 
             // modify
