@@ -737,6 +737,14 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             ret.fullBright = true;
             ret.renderType = FiguraRenderTypes.TRANSLUCENT_CULL.get(id);
         } else {
+            // Quasar MC: translucent parts whose texture has no blending pixels, at full opacity, draw as cutout:
+            // pixel-identical, but cutout needs no back-to-front sorting (6.5 % of the render thread on 2026-12-11)
+            if ((types == FiguraRenderTypes.TRANSLUCENT || types == FiguraRenderTypes.TRANSLUCENT_CULL)
+                    && (customization.alpha == null || customization.alpha >= 0.999f)) {
+                org.figuramc.figura.model.rendering.texture.FiguraTexture ft = textureSet.quasarTextureFor(texture, id);
+                if (ft != null && !ft.quasarHasPartialAlpha())
+                    types = types == FiguraRenderTypes.TRANSLUCENT ? FiguraRenderTypes.CUTOUT : FiguraRenderTypes.CUTOUT_CULL;
+            }
             ret.renderType = types.get(id);
         }
 

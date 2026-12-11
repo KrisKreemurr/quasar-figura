@@ -148,6 +148,7 @@ public class FiguraTexture extends SimpleTexture {
 
         if (dirty && !isClosed && nativeImageTexture != null) {
             dirty = false;
+            quasarPartialAlpha = null; // Quasar MC: contents changed, check again
 
             AddressMode addressMode = clamp ? AddressMode.CLAMP_TO_EDGE : AddressMode.REPEAT;
             FilterMode filterMode = blur ? FilterMode.LINEAR : FilterMode.NEAREST;
@@ -179,6 +180,34 @@ public class FiguraTexture extends SimpleTexture {
         NativeImage image = new NativeImage(nativeImageTexture.format(), nativeImageTexture.getWidth(), nativeImageTexture.getHeight(), true);
         image.copyFrom(nativeImageTexture);
         return image;
+    }
+
+    /** Quasar MC: whether any pixel is see-through but not fully clear (needs blending); null = not checked yet. */
+    private Boolean quasarPartialAlpha;
+
+    /**
+     * Quasar MC: true when some pixel would blend (alpha between the shader's 0.1 cutout and fully solid). Without such
+     * pixels a translucent render type draws exactly like cutout, which needs no back-to-front sorting.
+     */
+    public boolean quasarHasPartialAlpha() {
+        Boolean known = quasarPartialAlpha;
+        if (known != null) return known;
+        boolean partial = false;
+        if (nativeImageTexture == null || isClosed) {
+            partial = true;
+        } else {
+            NativeImageExtension img = (NativeImageExtension) (Object) nativeImageTexture;
+            int w = nativeImageTexture.getWidth(), h = nativeImageTexture.getHeight();
+            outer:
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int a = img.figura$getPixelABGR(x, y) >>> 24;
+                    if (a >= 26 && a < 255) { partial = true; break outer; }
+                }
+            }
+        }
+        quasarPartialAlpha = partial;
+        return partial;
     }
 
     public int getWidth() {

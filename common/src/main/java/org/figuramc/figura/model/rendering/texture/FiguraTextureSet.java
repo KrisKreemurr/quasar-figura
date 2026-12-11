@@ -54,6 +54,15 @@ public class FiguraTextureSet {
         return -1;
     }
 
+    /** Quasar MC: the avatar texture behind {@code id} (one of this set's, or a custom one), or null for outside textures (skins, resources). */
+    public FiguraTexture quasarTextureFor(TextureCustomization pair, Identifier id) {
+        if (id == null) return null;
+        if (pair != null && pair.getOverrideType() == OverrideType.CUSTOM && pair.getValue() instanceof FiguraTexture t) return t;
+        for (FiguraTexture t : textures)
+            if (t != null && id.equals(t.getLocation())) return t;
+        return null;
+    }
+
     public Identifier getOverrideTexture(UUID owner, TextureCustomization pair) {
         OverrideType type;
 
