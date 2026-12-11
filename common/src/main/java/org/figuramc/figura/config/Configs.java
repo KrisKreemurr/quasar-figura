@@ -146,7 +146,9 @@ public class Configs {
     /** Quasar MC avatar-rate-1: how often avatars update (Auto = monitor refresh rate) */
     public static final ConfigType.EnumConfig
             AVATAR_RATE_SELF = new ConfigType.EnumConfig("quasar_avatar_rate_self", RENDERING, 0, 7),
-            AVATAR_RATE_OTHERS = new ConfigType.EnumConfig("quasar_avatar_rate_others", RENDERING, 0, 7);
+            AVATAR_RATE_OTHERS = new ConfigType.EnumConfig("quasar_avatar_rate_others", RENDERING, 0, 7),
+            /* Quasar MC: how often the avatar in the player shadow rebuilds, relative to the avatar rate (see AvatarRate.extraIntervalNanos) */
+            AVATAR_RATE_SHADOW = new ConfigType.EnumConfig("quasar_avatar_rate_shadow", RENDERING, 0, 6);
     /** Quasar MC gpu-replay-1: reused avatar builds (opaque/cutout layers) drawn from a GPU copy */
     public static final ConfigType.BoolConfig
             AVATAR_GPU_REUSE = new ConfigType.BoolConfig("quasar_avatar_gpu_reuse", RENDERING, true);

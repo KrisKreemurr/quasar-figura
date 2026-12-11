@@ -18,7 +18,7 @@ import java.lang.management.ThreadInfo;
 public final class QuasarFreezeWatchdog {
     private static final long STALL_MS = 10_000;
     /// Quasar MC: bumped with fixes that matter for freeze reports, so a log shows which jar the player runs
-    private static final String BUILD = "gpu-direct-1 + shadow-30-1 + gpu-replay-1 + auto-cutout-1 + matrix-pool-1 + avatar-rate-2 (shadow pass own build) + gpu-avatars-spike-3 (translucent+cutout) + exit-guard-1 (names threads that block exit, ends process 30 s after stop)";
+    private static final String BUILD = "gpu-direct-1 + shadow-rate-1 + gpu-replay-1 + auto-cutout-1 + matrix-pool-1 + avatar-rate-2 (shadow pass own build) + gpu-avatars-spike-3 (translucent+cutout) + exit-guard-1 (names threads that block exit, ends process 30 s after stop)";
     private static volatile long lastFrame = System.currentTimeMillis();
     private static volatile boolean inWorld;
     private static volatile boolean dumped;

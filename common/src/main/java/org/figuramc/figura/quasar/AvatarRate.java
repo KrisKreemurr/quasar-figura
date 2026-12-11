@@ -100,12 +100,23 @@ public final class AvatarRate {
     }
 
     /**
-     * Extra passes (the player shadow) update at most 30 times a second: a soft shadow doesn't show the difference,
-     * and the build still follows the player every frame through the pose delta. "Every frame" stays every frame.
+     * Extra passes (the player shadow): "Shadow Update Rate" setting. Half of the avatar's rate by default
+     * (a soft shadow doesn't show the difference); the build still follows the player every frame through the
+     * pose delta. With the avatar at "Every frame", the relative options use the monitor's refresh rate.
      */
+    private static final int[] SHADOW = {-2, -1, -4, 60, 30, 15}; // negative = 1/n of the avatar rate
+
     public static long extraIntervalNanos(boolean self) {
+        int idx = Configs.AVATAR_RATE_SHADOW.value;
+        int opt = SHADOW[Math.max(0, Math.min(SHADOW.length - 1, idx))];
         long iv = intervalNanos(self);
-        return iv == 0 ? 0 : Math.max(iv, 1_000_000_000L / 30);
+        if (opt == -1) return iv;
+        if (opt > 0) return Math.max(iv, 1_000_000_000L / opt);
+        if (iv == 0) {
+            VideoMode mode = Minecraft.getInstance().getWindow().getActiveVideoMode();
+            iv = 1_000_000_000L / (mode == null ? 60 : Math.max(30, Math.round(mode.getRefreshRate())));
+        }
+        return iv * -opt;
     }
 
     public static int key(int filter, boolean translucent, boolean glowing, boolean firstPerson) {
@@ -370,14 +381,19 @@ public final class AvatarRate {
         long now = System.nanoTime();
         if (now - windowStart >= 1_000_000_000L && frames > 0) {
             int total = builds + replays;
-            line = String.format(java.util.Locale.ROOT, "Avatar updates: %.2f builds/frame, %.2f reused/frame (%d%% reused), GPU reuse %s %.1f draws/frame | own %s, others %s",
+            line = String.format(java.util.Locale.ROOT, "Avatar updates: %.2f builds/frame, %.2f reused/frame (%d%% reused), GPU reuse %s %.1f draws/frame | own %s, others %s, shadow %s",
                     builds / (double) frames, replays / (double) frames, total > 0 ? Math.round(100.0 * replays / total) : 0,
                     gpuFailed ? "FAILED" : Configs.AVATAR_GPU_REUSE.value ? "on" : "off", gpuDrawsCount / (double) frames,
-                    label(true), label(false));
+                    label(true), label(false), shadowLabel());
             builds = replays = frames = gpuDrawsCount = 0;
             windowStart = now;
         }
         return line;
+    }
+
+    private static String shadowLabel() {
+        long iv = extraIntervalNanos(true);
+        return iv == 0 ? "every frame" : Math.round(1e9 / iv) + "/s";
     }
 
     private static String label(boolean self) {
