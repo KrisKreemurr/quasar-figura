@@ -13,5 +13,11 @@ package org.figuramc.figura.quasar;
 public final class QuasarRenderPasses {
     public static volatile boolean extraPass;
 
+    /**
+     * Set with {@link #extraPass} by Quasar Portals while a portal or mirror view builds its entities: the avatar gets
+     * its own reused build there (seen in third person, head included), apart from the shadow pass's.
+     */
+    public static volatile boolean portalPass;
+
     private QuasarRenderPasses() {}
 }

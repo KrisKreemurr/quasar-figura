@@ -50,6 +50,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCache = new org.figuramc.figura.quasar.AvatarRate.Cache();
     /** extra passes (player shadow map) record their own build: in first person the main view hides the head, the shadow must not */
     public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCacheExtra = new org.figuramc.figura.quasar.AvatarRate.Cache();
+    /** Quasar MC: portal and mirror views (third person, head included) */
+    public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCachePortal = new org.figuramc.figura.quasar.AvatarRate.Cache();
     public org.figuramc.figura.model.FiguraModelPart quasarGpuPart;
     public int quasarGpuTexture = -1;
     private boolean quasarGpuPass;

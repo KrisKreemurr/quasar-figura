@@ -211,6 +211,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             int quasarKey = org.figuramc.figura.quasar.AvatarRate.key(filter.ordinal(), translucent, glowing,
                     quasarSelf && Minecraft.getInstance().options.getCameraType().isFirstPerson());
             org.figuramc.figura.quasar.AvatarRate.Cache quasarCache = quasarIr == null ? null
+                    : org.figuramc.figura.quasar.QuasarRenderPasses.portalPass ? quasarIr.quasarRateCachePortal
                     : quasarExtraPass ? quasarIr.quasarRateCacheExtra : quasarIr.quasarRateCache;
             if (quasarCache != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
                     && quasarCache.canReplay(quasarKey, quasarExtraPass
