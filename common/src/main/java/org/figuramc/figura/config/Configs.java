@@ -147,6 +147,9 @@ public class Configs {
     public static final ConfigType.EnumConfig
             AVATAR_RATE_SELF = new ConfigType.EnumConfig("quasar_avatar_rate_self", RENDERING, 0, 7),
             AVATAR_RATE_OTHERS = new ConfigType.EnumConfig("quasar_avatar_rate_others", RENDERING, 0, 7);
+    /** Quasar MC gpu-replay-1: reused avatar builds (opaque/cutout layers) drawn from a GPU copy */
+    public static final ConfigType.BoolConfig
+            AVATAR_GPU_REUSE = new ConfigType.BoolConfig("quasar_avatar_gpu_reuse", RENDERING, true);
 
     // -- ACTION WHEEL -- // 
 

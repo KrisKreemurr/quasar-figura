@@ -10,6 +10,18 @@ import org.figuramc.figura.utils.FiguraBufferSource;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import net.minecraft.client.renderer.rendertype.PreparedRenderType;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -29,7 +41,46 @@ public final class AvatarRate {
     private static final int[] RATES = {0, -1, 120, 90, 60, 30, 12};
     private static final int FLOATS = 14;
 
-    private static int builds, replays, frames;
+    private static int builds, replays, frames, gpuDrawsCount;
+
+    // -- GPU reuse (gpu-replay-1): reused builds of opaque/cutout layers are drawn from a GPU copy, moved by one matrix --
+    /** One draw of a saved batch from its GPU copy. */
+    public record GpuDraw(PreparedRenderType renderType, GpuBufferSlice transforms, GpuBuffer vertices, int vertexCount) {}
+    /** Draws of the feature-renderer group being built; set by FiguraFeatureRenderer around buildGroup. */
+    public static List<GpuDraw> currentDraws;
+    private static boolean gpuFailed;
+
+    static boolean gpuReuseOn() {
+        return !gpuFailed && currentDraws != null && Configs.AVATAR_GPU_REUSE.value;
+    }
+
+    /** Called by FiguraFeatureRenderer inside the group's render pass. */
+    public static void execute(RenderPass pass, List<GpuDraw> draws) {
+        if (draws == null || draws.isEmpty() || gpuFailed) return;
+        try {
+            RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+            for (GpuDraw d : draws) {
+                int indices = d.vertexCount() / 4 * 6;
+                pass.pushDebugGroup(() -> "Figura reused avatar");
+                pass.setPipeline(RenderSystem.getCompiledPipeline(d.renderType().pipeline()));
+                RenderSystem.bindDefaultUniforms(pass);
+                pass.setUniform("DynamicTransforms", d.transforms());
+                for (PreparedRenderType.Texture tex : d.renderType().textures())
+                    pass.setUniform(tex.name(), tex.textureView(), tex.sampler());
+                pass.setVertexBuffer(0, d.vertices().slice());
+                pass.setIndexBuffer(quads.getBuffer(), quads.type());
+                pass.drawIndexed(indices, 1, 0, 0, 0);
+                pass.popDebugGroup();
+            }
+        } catch (Throwable t) {
+            gpuFail("drawing", t);
+        }
+    }
+
+    private static void gpuFail(String what, Throwable t) {
+        if (!gpuFailed) org.figuramc.figura.FiguraMod.LOGGER.error("Quasar MC: Figura GPU reuse failed while {}; reused builds go back to the CPU path", what, t);
+        gpuFailed = true;
+    }
 
     /** Once per rendered frame (FiguraTimings.endFrame), so the F3 line counts per frame, not per wall-clock second. */
     public static void endFrame() { frames++; }
@@ -85,6 +136,8 @@ public final class AvatarRate {
         private final Matrix3f normal = new Matrix3f();
         private final Matrix4f delta = new Matrix4f();
         private final Matrix3f deltaN = new Matrix3f();
+        private final Matrix4f poseInverse = new Matrix4f();
+        private final Matrix3f normalInverse = new Matrix3f();
         private int key = -1;
         private long time;
         private boolean valid;
@@ -97,7 +150,7 @@ public final class AvatarRate {
 
         public void begin(int key, PoseStack.Pose p) {
             used = 0;
-            for (Batch b : batches) b.count = 0;
+            for (Batch b : batches) { b.count = 0; b.uploaded = false; }
             this.key = key;
             this.valid = true;
             pose.set(p.pose());
@@ -129,21 +182,40 @@ public final class AvatarRate {
             used++;
             b.type = type;
             b.primary = primary;
+            b.uploaded = false;
             return b;
         }
 
         /** Writes the recording moved to pose {@code p}: same order as the normal path (primary, then secondary). */
         public void replay(PoseStack.Pose p, FiguraBufferSource bufferSource) {
             replays++;
-            delta.set(p.pose()).mul(new Matrix4f(pose).invert());
-            deltaN.set(p.normal()).mul(new Matrix3f(normal).invert());
+            delta.set(p.pose()).mul(poseInverse.set(pose).invert());
+            deltaN.set(p.normal()).mul(normalInverse.set(normal).invert());
             Matrix4f m = delta;
             Matrix3f n = deltaN;
+            boolean gpu = gpuReuseOn();
+            GpuBufferSlice transforms = null;
             for (int pass = 0; pass < 2; pass++) {
                 boolean primary = pass == 0;
                 for (int bi = 0; bi < used; bi++) {
                     Batch b = batches.get(bi);
                     if (b.primary != primary || b.count == 0) continue;
+                    if (gpu && b.gpuEligible()) {
+                        try {
+                            GpuBuffer buf = b.upload();
+                            if (buf != null) {
+                                if (transforms == null)
+                                    transforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy().mul(m));
+                                RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(b.count / 4 * 6);
+                                currentDraws.add(new GpuDraw(b.type.prepare(), transforms, buf, b.count - b.count % 4));
+                                gpuDrawsCount++;
+                                continue;
+                            }
+                        } catch (Throwable t) {
+                            gpuFail("uploading", t);
+                            gpu = false;
+                        }
+                    }
                     VertexConsumer vc = bufferSource.getBuffer(b.type);
                     float[] d = b.data;
                     for (int i = 0, o = 0; i < b.count; i++, o += FLOATS) {
@@ -174,6 +246,67 @@ public final class AvatarRate {
         boolean primary;
         float[] data = new float[FLOATS * 256];
         int count;
+        GpuBuffer gpu;
+        boolean uploaded;
+
+        /** Opaque or cutout quads in the entity vertex layout: drawable from a GPU copy in any order. */
+        boolean gpuEligible() {
+            if (type.hasBlending() || type.sortOnUpload() || type.primitiveTopology() != PrimitiveTopology.QUADS) return false;
+            VertexFormat f = type.format();
+            return f.contains("Position") && f.contains("Color") && f.contains("UV0") && f.contains("UV1")
+                    && f.contains("UV2") && f.contains("Normal") && f.getElements().size() == 6;
+        }
+
+        /** The GPU copy of this batch as last recorded (uploaded once per update). */
+        GpuBuffer upload() {
+            if (uploaded) return gpu;
+            if (gpu != null) {
+                GpuBuffer old = gpu;
+                RenderSystem.queueFencedTask(old::close);
+                gpu = null;
+            }
+            uploaded = true;
+            int verts = count - count % 4;
+            if (verts == 0) return null;
+            VertexFormat f = type.format();
+            int stride = f.getVertexSize();
+            int oPos = f.getElement("Position").offset(), oCol = f.getElement("Color").offset(), oUv0 = f.getElement("UV0").offset();
+            int oUv1 = f.getElement("UV1").offset(), oUv2 = f.getElement("UV2").offset(), oNor = f.getElement("Normal").offset();
+            ByteBuffer bytes = MemoryUtil.memCalloc(verts * stride).order(ByteOrder.nativeOrder());
+            try {
+                long base = MemoryUtil.memAddress(bytes);
+                float[] d = data;
+                for (int i = 0, o = 0; i < verts; i++, o += FLOATS) {
+                    long v = base + (long) i * stride;
+                    MemoryUtil.memPutFloat(v + oPos, d[o]);
+                    MemoryUtil.memPutFloat(v + oPos + 4, d[o + 1]);
+                    MemoryUtil.memPutFloat(v + oPos + 8, d[o + 2]);
+                    MemoryUtil.memPutByte(v + oCol, (byte) (int) (d[o + 3] * 255.0F));
+                    MemoryUtil.memPutByte(v + oCol + 1, (byte) (int) (d[o + 4] * 255.0F));
+                    MemoryUtil.memPutByte(v + oCol + 2, (byte) (int) (d[o + 5] * 255.0F));
+                    MemoryUtil.memPutByte(v + oCol + 3, (byte) (int) (d[o + 6] * 255.0F));
+                    MemoryUtil.memPutFloat(v + oUv0, d[o + 7]);
+                    MemoryUtil.memPutFloat(v + oUv0 + 4, d[o + 8]);
+                    int overlay = Float.floatToRawIntBits(d[o + 9]);
+                    int light = Float.floatToRawIntBits(d[o + 10]);
+                    MemoryUtil.memPutShort(v + oUv1, (short) (overlay & 0xFFFF));
+                    MemoryUtil.memPutShort(v + oUv1 + 2, (short) (overlay >>> 16 & 0xFFFF));
+                    MemoryUtil.memPutShort(v + oUv2, (short) (light & 0xFFFF));
+                    MemoryUtil.memPutShort(v + oUv2 + 2, (short) (light >>> 16 & 0xFFFF));
+                    MemoryUtil.memPutByte(v + oNor, normalByte(d[o + 11]));
+                    MemoryUtil.memPutByte(v + oNor + 1, normalByte(d[o + 12]));
+                    MemoryUtil.memPutByte(v + oNor + 2, normalByte(d[o + 13]));
+                }
+                gpu = RenderSystem.getDevice().createBuffer(() -> "Figura reused avatar", GpuBuffer.USAGE_VERTEX, bytes);
+            } finally {
+                MemoryUtil.memFree(bytes);
+            }
+            return gpu;
+        }
+
+        private static byte normalByte(float c) {
+            return (byte) ((int) (Math.max(-1F, Math.min(1F, c)) * 127.0F) & 0xFF);
+        }
 
         void add(float x, float y, float z, float r, float g, float b, float a, float u, float v,
                  int overlay, int light, float nx, float ny, float nz) {
@@ -195,10 +328,11 @@ public final class AvatarRate {
         long now = System.nanoTime();
         if (now - windowStart >= 1_000_000_000L && frames > 0) {
             int total = builds + replays;
-            line = String.format(java.util.Locale.ROOT, "Avatar updates: %.2f builds/frame, %.2f reused/frame (%d%% reused) | own %s, others %s",
+            line = String.format(java.util.Locale.ROOT, "Avatar updates: %.2f builds/frame, %.2f reused/frame (%d%% reused), GPU reuse %s %.1f draws/frame | own %s, others %s",
                     builds / (double) frames, replays / (double) frames, total > 0 ? Math.round(100.0 * replays / total) : 0,
+                    gpuFailed ? "FAILED" : Configs.AVATAR_GPU_REUSE.value ? "on" : "off", gpuDrawsCount / (double) frames,
                     label(true), label(false));
-            builds = replays = frames = 0;
+            builds = replays = frames = gpuDrawsCount = 0;
             windowStart = now;
         }
         return line;

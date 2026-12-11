@@ -17,16 +17,22 @@ public class FiguraFeatureRenderer extends RenderTypeFeatureRenderer<FiguraSubmi
 
     /// Quasar MC: GPU avatar draws per group (index = group index), see GpuAvatars
     private final java.util.List<java.util.List<org.figuramc.figura.quasar.GpuAvatars.Draw>> gpuDraws = new java.util.ArrayList<>();
+    /// Quasar MC: reused avatar builds drawn from GPU copies, per group (see AvatarRate)
+    private final java.util.List<java.util.List<org.figuramc.figura.quasar.AvatarRate.GpuDraw>> reuseDraws = new java.util.ArrayList<>();
 
     @Override
     protected void buildGroup(FeatureFrameContext context, List<FiguraSubmission> submissions) {
         java.util.List<org.figuramc.figura.quasar.GpuAvatars.Draw> draws = new java.util.ArrayList<>();
         gpuDraws.add(draws);
+        java.util.List<org.figuramc.figura.quasar.AvatarRate.GpuDraw> reuse = new java.util.ArrayList<>();
+        reuseDraws.add(reuse);
         org.figuramc.figura.quasar.GpuAvatars.currentDraws = draws;
+        org.figuramc.figura.quasar.AvatarRate.currentDraws = reuse;
         try {
             buildGroupInner(submissions);
         } finally {
             org.figuramc.figura.quasar.GpuAvatars.currentDraws = null;
+            org.figuramc.figura.quasar.AvatarRate.currentDraws = null;
         }
     }
 
@@ -36,12 +42,15 @@ public class FiguraFeatureRenderer extends RenderTypeFeatureRenderer<FiguraSubmi
         super.executeGroup(context, stage, renderPass, groupIndex, submits, strictlyOrdered);
         if (stage == null && groupIndex < gpuDraws.size())
             org.figuramc.figura.quasar.GpuAvatars.execute(renderPass, gpuDraws.get(groupIndex));
+        if (stage == null && groupIndex < reuseDraws.size())
+            org.figuramc.figura.quasar.AvatarRate.execute(renderPass, reuseDraws.get(groupIndex));
     }
 
     @Override
     public void finishExecute(FeatureFrameContext context) {
         super.finishExecute(context);
         gpuDraws.clear();
+        reuseDraws.clear();
     }
 
     private void buildGroupInner(List<FiguraSubmission> submissions) {

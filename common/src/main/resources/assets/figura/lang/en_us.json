@@ -402,6 +402,8 @@
     "figura.config.quasar_avatar_rate_self.5": "60/s",
     "figura.config.quasar_avatar_rate_self.6": "30/s",
     "figura.config.quasar_avatar_rate_self.7": "12/s (on twos)",
+    "figura.config.quasar_avatar_gpu_reuse": "GPU Avatar Reuse",
+    "figura.config.quasar_avatar_gpu_reuse.tooltip": "Between avatar updates, draw the saved avatar from a copy kept on the graphics card instead of writing every vertex again. Turn off if avatars look wrong between updates.",
     "figura.config.quasar_avatar_rate_others": "Other Avatars Update Rate",
     "figura.config.quasar_avatar_rate_others.tooltip": "How often other players' avatars run their render scripts and rebuild their models. In between, the last build follows them. Auto matches your monitor. Lower is cheaper with many players around.",
     "figura.config.quasar_avatar_rate_others.1": "Auto (monitor)",
