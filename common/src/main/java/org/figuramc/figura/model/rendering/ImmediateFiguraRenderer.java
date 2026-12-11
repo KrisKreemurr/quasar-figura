@@ -48,6 +48,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     /// Quasar MC: the part / texture index being pushed (set by FiguraModelPart), for GPU avatars
     /** Quasar MC avatar-rate-1: this avatar's recorded build (see AvatarRate) */
     public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCache = new org.figuramc.figura.quasar.AvatarRate.Cache();
+    /** extra passes (player shadow map) record their own build: in first person the main view hides the head, the shadow must not */
+    public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCacheExtra = new org.figuramc.figura.quasar.AvatarRate.Cache();
     public org.figuramc.figura.model.FiguraModelPart quasarGpuPart;
     public int quasarGpuTexture = -1;
     private boolean quasarGpuPass;

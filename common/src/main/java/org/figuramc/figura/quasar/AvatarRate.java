@@ -90,9 +90,8 @@ public final class AvatarRate {
         private boolean valid;
 
         /** Whether this draw can reuse the recording instead of building the avatar. */
-        public boolean canReplay(int key, boolean extraPass, long interval) {
+        public boolean canReplay(int key, long interval) {
             if (!valid || key != this.key) return false;
-            if (extraPass) return true;
             return interval > 0 && System.nanoTime() - time < interval;
         }
 

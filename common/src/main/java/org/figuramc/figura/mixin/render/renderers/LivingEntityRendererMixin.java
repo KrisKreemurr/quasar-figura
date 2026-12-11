@@ -210,17 +210,19 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             boolean quasarSelf = entity == Minecraft.getInstance().player;
             int quasarKey = org.figuramc.figura.quasar.AvatarRate.key(filter.ordinal(), translucent, glowing,
                     quasarSelf && Minecraft.getInstance().options.getCameraType().isFirstPerson());
-            if (quasarIr != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
-                    && quasarIr.quasarRateCache.canReplay(quasarKey, quasarExtraPass, org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))) {
+            org.figuramc.figura.quasar.AvatarRate.Cache quasarCache = quasarIr == null ? null
+                    : quasarExtraPass ? quasarIr.quasarRateCacheExtra : quasarIr.quasarRateCache;
+            if (quasarCache != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
+                    && quasarCache.canReplay(quasarKey, org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))) {
                 long tReplay = org.figuramc.figura.quasar.FiguraTimings.start();
-                quasarIr.quasarRateCache.replay(poseStack2.last(), bufferSource);
+                quasarCache.replay(poseStack2.last(), bufferSource);
                 org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.MODEL, tReplay);
                 FiguraMod.popProfiler(3);
                 if (avatar.luaRuntime != null)
                     avatar.luaRuntime.vanilla_model.PLAYER.restore(model);
                 return null;
             }
-            boolean quasarRecord = quasarIr != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && !quasarExtraPass;
+            boolean quasarRecord = quasarCache != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll;
 
             FiguraMod.popPushProfiler("renderEvent");
             long tEvent = org.figuramc.figura.quasar.FiguraTimings.start();
@@ -242,12 +244,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
                 org.figuramc.figura.quasar.FiguraTimings.countBuild(why);
             }
             long tModel = org.figuramc.figura.quasar.FiguraTimings.start();
-            if (quasarRecord) quasarIr.quasarRateCache.begin(quasarKey, poseStack2.last());
-            else if (quasarIr != null && !quasarExtraPass) quasarIr.quasarRateCache.invalidate();
+            if (quasarRecord) quasarCache.begin(quasarKey, poseStack2.last());
+            else if (quasarCache != null) quasarCache.invalidate();
             try {
                 avatar.render(entity, livingEntityState.yRot, tickDelta, translucent ? 0.15f : 1f, poseStack2, bufferSource, livingEntityState.lightCoords, overlay, model, filter, translucent, glowing);
             } finally {
-                if (quasarRecord) quasarIr.quasarRateCache.end();
+                if (quasarRecord) quasarCache.end();
             }
             org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.MODEL, tModel);
 
