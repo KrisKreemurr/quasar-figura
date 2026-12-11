@@ -18,7 +18,7 @@ import java.lang.management.ThreadInfo;
 public final class QuasarFreezeWatchdog {
     private static final long STALL_MS = 10_000;
     /// Quasar MC: bumped with fixes that matter for freeze reports, so a log shows which jar the player runs
-    private static final String BUILD = "gpu-direct-1 + shadow-rate-1 + gpu-replay-1 + auto-cutout-1 + matrix-pool-1 + avatar-rate-2 (shadow pass own build) + gpu-avatars-spike-3 (translucent+cutout) + exit-guard-1 (names threads that block exit, ends process 30 s after stop)";
+    private static final String BUILD = "gpu-direct-1 + shadow-rate-1 + gpu-replay-1 + auto-cutout-1 + matrix-pool-1 + avatar-rate-2 (shadow pass own build) + gpu-avatars-spike-3 (translucent+cutout) + exit-guard-2 (ends process ~4 s after stop if only idle pool threads remain; else names them at 10 s, ends at 30 s)";
     private static volatile long lastFrame = System.currentTimeMillis();
     private static volatile boolean inWorld;
     private static volatile boolean dumped;
@@ -46,6 +46,32 @@ public final class QuasarFreezeWatchdog {
         }
         if (n == 0) sb.append("(none - something else, e.g. a shutdown hook, is holding the exit)\n");
         FiguraMod.LOGGER.error(sb.toString());
+    }
+
+    /**
+     * exit-guard-2: the names of the non-daemon threads left after the game stopped, if every one of them is an idle
+     * thread-pool worker (parked waiting for a task that will never come), else null. Such workers (Immersive
+     * Paintings' image executor is the known one) hold the exit forever but have nothing left to do, so ending the
+     * process right away loses nothing: the world was saved before the game reported stopping.
+     */
+    private static String idleBlockersOnly() {
+        StringBuilder names = new StringBuilder();
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            Thread t = e.getKey();
+            if (t.isDaemon() || !t.isAlive() || t.getName().equals("DestroyJavaVM")) continue;
+            Thread.State st = t.getState();
+            if (st != Thread.State.WAITING && st != Thread.State.TIMED_WAITING) return null;
+            boolean idle = false;
+            for (StackTraceElement f : e.getValue()) {
+                String m = f.getClassName() + "." + f.getMethodName();
+                if (m.equals("java.util.concurrent.ThreadPoolExecutor.getTask")
+                        || m.equals("java.util.concurrent.ForkJoinPool.awaitWork")) { idle = true; break; }
+            }
+            if (!idle) return null;
+            if (names.length() > 0) names.append(", ");
+            names.append(t.getName());
+        }
+        return names.toString();
     }
 
     /** Render thread, end of every frame. */
@@ -88,6 +114,15 @@ public final class QuasarFreezeWatchdog {
             if (mc != null && !mc.isRunning()) {
                 if (shutdownSince == 0) shutdownSince = now;
                 long waited = now - shutdownSince;
+                if (waited >= 4_000) {
+                    String idle = idleBlockersOnly();
+                    if (idle != null && !idle.isEmpty()) {
+                        String msg = "[Quasar] game stopped; only idle pool threads keep Java alive (" + idle + "); ending the process";
+                        FiguraMod.LOGGER.warn(msg);
+                        System.err.println(msg);
+                        Runtime.getRuntime().halt(0);
+                    }
+                }
                 if (waited >= 10_000 && !shutdownLogged) {
                     shutdownLogged = true;
                     logBlockers();
