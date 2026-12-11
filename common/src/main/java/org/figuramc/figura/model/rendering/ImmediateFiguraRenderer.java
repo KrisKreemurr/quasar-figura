@@ -807,7 +807,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 double tu = um.v11 * u + um.v12 * v + um.v13;
                 double tv = um.v21 * u + um.v22 * v + um.v23;
 
-                vertexConsumer
+                if (vertexConsumer != null) vertexConsumer
                         .addVertex((float) px, (float) py, (float) pz)
                         .setColor(r, g, b, a)
                         .setUv((float) tu, (float) tv)
@@ -847,12 +847,14 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 org.figuramc.figura.quasar.AvatarRate.beginBatch(renderType, primary);
                 if (renderType == RenderTypes.lines() || renderType == RenderTypes.linesTranslucent())
                     org.figuramc.figura.quasar.AvatarRate.invalidateRecording();
-                VertexConsumer vertexConsumer = bufferSource.getBuffer(renderType);
+                // Quasar MC gpu-direct-1: a direct batch is only recorded (null consumer) and drawn from its GPU copy
+                boolean direct = org.figuramc.figura.quasar.AvatarRate.directBatch();
+                VertexConsumer vertexConsumer = direct ? null : bufferSource.getBuffer(renderType);
                 List<Consumer<VertexConsumer>> consumers = entry.getValue();
                 for (Consumer<VertexConsumer> consumer : consumers)
                     consumer.accept(vertexConsumer);
 
-                if (bufferSource instanceof FiguraBufferSource bs) {
+                if (!direct && bufferSource instanceof FiguraBufferSource bs) {
                     if (renderType == RenderTypes.lines() || renderType == RenderTypes.linesTranslucent() || renderType == FiguraRenderTypes.FiguraRenderType.SOLID) {
                         bs.endBatch(renderType);
                     }

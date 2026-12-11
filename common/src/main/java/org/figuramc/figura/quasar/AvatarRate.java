@@ -99,6 +99,15 @@ public final class AvatarRate {
         return 1_000_000_000L / rate;
     }
 
+    /**
+     * Extra passes (the player shadow) update at most 30 times a second: a soft shadow doesn't show the difference,
+     * and the build still follows the player every frame through the pose delta. "Every frame" stays every frame.
+     */
+    public static long extraIntervalNanos(boolean self) {
+        long iv = intervalNanos(self);
+        return iv == 0 ? 0 : Math.max(iv, 1_000_000_000L / 30);
+    }
+
     public static int key(int filter, boolean translucent, boolean glowing, boolean firstPerson) {
         return filter * 8 + (translucent ? 4 : 0) + (glowing ? 2 : 0) + (firstPerson ? 1 : 0);
     }
@@ -111,10 +120,16 @@ public final class AvatarRate {
     public static void beginBatch(RenderType type, boolean primary) {
         Cache c = recording;
         if (c == null) return;
-        current = c.batch(type, primary);
+        Batch b = c.batch(type, primary);
+        // gpu-direct-1: opaque/cutout batches of a recorded build go only to the GPU copy, not to the vertex buffer too
+        b.direct = gpuReuseOn() && b.gpuEligible();
+        current = b;
     }
 
     public static boolean recording() { return current != null; }
+
+    /** The batch being written is drawn from its GPU copy at the end of the build: skip the vertex buffer. */
+    public static boolean directBatch() { return current != null && current.direct; }
 
     public static void record(float x, float y, float z, float r, float g, float b, float a, float u, float v,
                               int overlay, int light, float nx, float ny, float nz) {
@@ -162,8 +177,32 @@ public final class AvatarRate {
         }
 
         public void end() {
-            if (recording == this) recording = null;
+            if (recording == this) {
+                recording = null;
+                drawDirect();
+            }
             current = null;
+        }
+
+        /** gpu-direct-1: draws this build's direct batches from their (new) GPU copies, unmoved. */
+        private void drawDirect() {
+            GpuBufferSlice transforms = null;
+            for (int bi = 0; bi < used; bi++) {
+                Batch b = batches.get(bi);
+                if (!b.direct || b.count < 4) continue;
+                if (gpuFailed || currentDraws == null) { b.direct = false; continue; }
+                try {
+                    GpuBuffer buf = b.upload();
+                    if (buf == null) continue;
+                    if (transforms == null)
+                        transforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy());
+                    RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(b.count / 4 * 6);
+                    currentDraws.add(new GpuDraw(b.type.prepare(), transforms, buf, b.count - b.count % 4));
+                    gpuDrawsCount++;
+                } catch (Throwable t) {
+                    gpuFail("drawing a new build", t);
+                }
+            }
         }
 
         public void invalidate() {
@@ -183,6 +222,7 @@ public final class AvatarRate {
             b.type = type;
             b.primary = primary;
             b.uploaded = false;
+            b.direct = false;
             return b;
         }
 
@@ -248,6 +288,8 @@ public final class AvatarRate {
         int count;
         GpuBuffer gpu;
         boolean uploaded;
+        /** written only here (not to the vertex buffer); drawn from the GPU copy */
+        boolean direct;
 
         /** Opaque or cutout quads in the entity vertex layout: drawable from a GPU copy in any order. */
         boolean gpuEligible() {

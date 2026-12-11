@@ -213,7 +213,9 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             org.figuramc.figura.quasar.AvatarRate.Cache quasarCache = quasarIr == null ? null
                     : quasarExtraPass ? quasarIr.quasarRateCacheExtra : quasarIr.quasarRateCache;
             if (quasarCache != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
-                    && quasarCache.canReplay(quasarKey, org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))) {
+                    && quasarCache.canReplay(quasarKey, quasarExtraPass
+                            ? org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf)
+                            : org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))) {
                 long tReplay = org.figuramc.figura.quasar.FiguraTimings.start();
                 quasarCache.replay(poseStack2.last(), bufferSource);
                 org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.MODEL, tReplay);
