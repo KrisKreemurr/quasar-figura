@@ -29,7 +29,10 @@ public final class AvatarRate {
     private static final int[] RATES = {0, -1, 120, 90, 60, 30, 12};
     private static final int FLOATS = 14;
 
-    private static int builds, replays;
+    private static int builds, replays, frames;
+
+    /** Once per rendered frame (FiguraTimings.endFrame), so the F3 line counts per frame, not per wall-clock second. */
+    public static void endFrame() { frames++; }
     private static String line = "";
     private static long windowStart;
 
@@ -191,13 +194,12 @@ public final class AvatarRate {
     // -- F3 --
     public static String f3Line() {
         long now = System.nanoTime();
-        if (now - windowStart >= 1_000_000_000L) {
-            double secs = windowStart == 0 ? 1 : (now - windowStart) / 1e9;
+        if (now - windowStart >= 1_000_000_000L && frames > 0) {
             int total = builds + replays;
-            line = String.format(java.util.Locale.ROOT, "Avatar updates: %.0f builds/s, %.0f reused/s (%d%% reused) | own %s, others %s",
-                    builds / secs, replays / secs, total > 0 ? Math.round(100.0 * replays / total) : 0,
+            line = String.format(java.util.Locale.ROOT, "Avatar updates: %.2f builds/frame, %.2f reused/frame (%d%% reused) | own %s, others %s",
+                    builds / (double) frames, replays / (double) frames, total > 0 ? Math.round(100.0 * replays / total) : 0,
                     label(true), label(false));
-            builds = replays = 0;
+            builds = replays = frames = 0;
             windowStart = now;
         }
         return line;

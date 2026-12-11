@@ -90,6 +90,7 @@ public final class FiguraTimings {
     public static void endFrame() {
         skinFrames++;
         GpuAvatars.endFrame();
+        AvatarRate.endFrame();
         for (int i = 0; i < frameNanos.length; i++) {
             double ms = frameNanos[i] / 1_000_000.0;
             smoothedMs[i] += (ms - smoothedMs[i]) * SMOOTHING;
