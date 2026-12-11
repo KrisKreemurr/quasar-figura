@@ -19,5 +19,12 @@ public final class QuasarRenderPasses {
      */
     public static volatile boolean portalPass;
 
+    /**
+     * Set with {@link #extraPass} by Quasium's character shadows (its player-data and per-player shadow passes): the
+     * avatar is drawn from the main view's own reused build, the exact pose on screen, so a body's shadow on itself
+     * lines up with what is drawn. Still no script events.
+     */
+    public static volatile boolean mainPose;
+
     private QuasarRenderPasses() {}
 }
