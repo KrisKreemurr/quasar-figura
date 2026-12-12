@@ -4,7 +4,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -33,7 +33,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -110,15 +110,15 @@ public final class UIHelper {
 
         // Enable stencil buffer during this phase of rendering
         GL30.glEnable(GL30.GL_STENCIL_TEST);
-        GlStateManager._stencilMask(0xFF);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
         // Bind custom GUI framebuffer to be used for rendering
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, FIGURA_FRAMEBUFFER.getFbo());
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         // Clear GUI framebuffer
-        GlStateManager._clearStencil(0);
-        GlStateManager._clearColor(0f, 0f, 0f, 1f);
-        GlStateManager._clearDepth(1);
-        GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL30.GL_STENCIL_BUFFER_BIT);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         Matrix4f mf = RenderSystem.getProjectionMatrix();
         Minecraft.getInstance().gameRenderer.mainRenderTarget().blitToScreen(width, height);
@@ -127,13 +127,13 @@ public final class UIHelper {
 
     public static void useVanillaFramebuffer() {
         // Reset state before we go back to normal rendering
-        GlStateManager._enableDepthTest();
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
         // Set a sensible default for stencil buffer operations
-        GlStateManager._stencilFunc(GL11.GL_EQUAL, 0, 0xFF);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
         GL30.glDisable(GL30.GL_STENCIL_TEST);
 
         // Bind vanilla framebuffer again
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previousFBO);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         RenderSystem.disableBlend();
         // Draw GUI framebuffer -> vanilla framebuffer
@@ -333,7 +333,7 @@ public final class UIHelper {
         // Quasar MC: blending comes from the render pipeline on 26.x; the raw GL call only works if an OpenGL
         // context happens to be current. On Vulkan without NeoForge's GL loading screen there is none, and LWJGL
         // aborts the JVM ("No context is current") the first time any Figura menu or toast draws.
-        if (glAvailable()) GlStateManager._blendFuncSeparate(770, 771, 1, 0);
+        if (glAvailable()) {} // 26.4: GL state is per device and the pack runs on Vulkan
     }
 
     /** Quasar MC: true only if an OpenGL context is current on this thread (raw GL calls are safe). */
@@ -346,7 +346,7 @@ public final class UIHelper {
     }
 
     public static void blit(GuiGraphicsExtractor gui, int x, int y, int width, int height, Identifier texture) {
-        gui.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, width, height, 1, 1, 1, 1);
+        gui.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, texture, x, y, 0f, 0f, width, height, 1, 1, 1, 1);
     }
 
     public static void renderAnimatedBackground(GuiGraphicsExtractor gui, Identifier texture, float x, float y, float width, float height, float textureWidth, float textureHeight, double speed, float delta) {
@@ -430,16 +430,16 @@ public final class UIHelper {
 
         // left
         int w = width / 2;
-        gui.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, w, height, w, regionHeight, textureWidth, textureHeight);
+        gui.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, texture, x, y, u, v, w, height, w, regionHeight, textureWidth, textureHeight);
 
         // right
         x += w;
         if (width % 2 == 1) w++;
-        gui.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u + regionWidth - w, v, w, height, w, regionHeight, textureWidth, textureHeight);
+        gui.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, texture, x, y, u + regionWidth - w, v, w, height, w, regionHeight, textureWidth, textureHeight);
     }
 
     public static void renderSprite(GuiGraphicsExtractor gui, int x, int y, int z, int width, int height, TextureAtlasSprite sprite) {
-        gui.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, height, z);
+        gui.blitSprite(net.minecraft.client.gui.GuiPipeline.TEXTURED, sprite, x, y, width, height, z);
     }
 
     private static void quad(GuiGraphicsExtractor gui, Matrix3x2f pose, float x, float y, float width, float height, float u, float v, float regionWidth, float regionHeight, int textureWidth, int textureHeight, @Nullable Identifier texture) {
@@ -456,18 +456,17 @@ public final class UIHelper {
 
         TextureSetup setup;
         if (texture != null) {
-            AbstractTexture gpuTexture = Minecraft.getInstance().getTextureManager().getTexture(texture);
-            setup = TextureSetup.singleTexture(gpuTexture.getTextureView(), gpuTexture.getSampler());
+            TextureHandle gpuTexture = Minecraft.getInstance().getTextureManager().getTexture(texture);
+            setup = TextureSetup.singleTexture(gpuTexture.textureView(), gpuTexture.sampler());
         } else {
             setup = TextureSetup.noTexture();
         }
-        ((GuiGraphicsAccessor)gui).figura$getRenderState().addBlitToCurrentLayer(new BlitRenderState(RenderPipelines.GUI_TEXTURED, setup, pose, (int) x, (int) y, (int) x1, (int) y1, u0, u1, v0, v1, -1, ((GuiGraphicsAccessor)gui).figura$getScissorStack().peek()));
+        ((GuiGraphicsAccessor)gui).figura$getRenderState().addBlitToCurrentLayer(new BlitRenderState(net.minecraft.client.gui.GuiPipeline.TEXTURED, setup, pose, (int) x, (int) y, (int) x1, (int) y1, u0, u1, v0, v1, -1, ((GuiGraphicsAccessor)gui).figura$getScissorStack().peek()));
     }
 
     public static void renderWithoutScissors(GuiGraphicsExtractor gui, Consumer<GuiGraphicsExtractor> toRun) {
         // very jank
         gui.enableScissor(0, 0, 1, 1);
-        RenderSystem.disableScissorForRenderTypeDraws();
         toRun.accept(gui);
         gui.disableScissor();
     }

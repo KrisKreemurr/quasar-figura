@@ -18,15 +18,15 @@ public class StencilHelper {
      */
   /*  public void setupStencilWrite() {
         // Allow writing to stencil buffer
-        GlStateManager._stencilMask(0xFF);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         // Stencil fail = keep (never happens)
         // Depth fail = keep
         // Both success = replace with layer ID
-        GlStateManager._stencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         // Always write the stencil ID for drawing prep phase.
-        GlStateManager._stencilFunc(GL11.GL_ALWAYS, stencilLayerID, 0xFF);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
     }
 
     /**
@@ -36,11 +36,11 @@ public class StencilHelper {
      /
     public void setupStencilTest() {
         // Turn off writing to stecil buffer, we're only testing against it here.
-        GlStateManager._stencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
-        GlStateManager._stencilMask(0x00);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         // Test against the stencil layer ID.
-        GlStateManager._stencilFunc(GL11.GL_EQUAL, stencilLayerID, 0xFF);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
     }
 
     /**
@@ -48,10 +48,10 @@ public class StencilHelper {
      /
     public void resetStencilState() {
         // Turn off writing to stecil buffer.
-        GlStateManager._stencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
-        GlStateManager._stencilMask(0x00);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         // Always succeed in the stencil test, no matter what.
-        GlStateManager._stencilFunc(GL11.GL_ALWAYS, 0, 0xFF);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
     }*/
 }

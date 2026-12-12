@@ -9,9 +9,9 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
 import org.figuramc.figura.FiguraMod;
 import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.avatar.AvatarManager;
@@ -40,15 +40,22 @@ public class FiguraModClientNeoForge extends FiguraMod {
         getResourceListeners().forEach(figuraResourceListener -> event.addListener(new Identifier(FiguraMod.MOD_ID, figuraResourceListener.id()), (FiguraResourceListenerImpl)figuraResourceListener));
     }
 
+    // 26.4: F3 entries are a client registry, filled through RegisterEvent
     @SubscribeEvent
-    public static void registerOverlays(RegisterGuiLayersEvent event) {
+    public static void registerDebugEntries(net.neoforged.neoforge.registries.RegisterEvent event) {
+        event.register(net.minecraft.client.core.registries.ClientRegistries.DEBUG_SCREEN_ENTRY, FiguraMod.FIGURA_DEBUG_KEY,
+                org.figuramc.figura.gui.widgets.DebugEntryFigura::new);
+    }
+
+    @SubscribeEvent
+    public static void registerOverlays(RegisterHudLayersEvent event) {
         event.registerAboveAll(new Identifier(FiguraMod.MOD_ID, "figura_overlay"), new GuiOverlay());
         event.registerBelowAll(new Identifier(FiguraMod.MOD_ID, "figura_underlay"), new GuiUnderlay());
     }
 
     private static final List<Identifier> vanillaOverlays = new ArrayList<>();
 
-    public static void cancelVanillaOverlays(RenderGuiLayerEvent.Pre event) {
+    public static void cancelVanillaOverlays(RenderHudLayerEvent.Pre event) {
         if (event.getName().getNamespace().equals("minecraft")) {
             Entity entity = Minecraft.getInstance().getCameraEntity();
             Avatar avatar = entity == null ? null : AvatarManager.getAvatar(entity);

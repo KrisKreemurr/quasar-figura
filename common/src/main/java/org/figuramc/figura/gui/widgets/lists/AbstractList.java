@@ -44,10 +44,13 @@ public abstract class AbstractList extends AbstractContainerElement {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        int mouseX = gui.mouseX();
+        int mouseY = gui.mouseY();
+        float delta = gui.partialTicks();
         for (GuiEventListener child : children) {
             if (child instanceof Renderable widget && !contents().contains(child))
-                widget.extractRenderState(gui, mouseX, mouseY, delta);
+                widget.extractRenderState(gui);
         }
     }
 

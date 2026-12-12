@@ -33,9 +33,12 @@ public class SearchBar extends TextField {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        int mouseX = gui.mouseX();
+        int mouseY = gui.mouseY();
+        float delta = gui.partialTicks();
         clearButton.setVisible(!getField().getValue().isEmpty());
-        super.extractRenderState(gui, mouseX, mouseY, delta);
+        super.extractRenderState(gui);
     }
 
     @Override

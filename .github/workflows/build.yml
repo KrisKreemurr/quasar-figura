@@ -1,5 +1,5 @@
-# Quasar MC: builds the NeoForge 26.3 jar on every push.
-name: Build (NeoForge 26.3)
+# Quasar MC: builds the NeoForge 26.4 jar on every push (quasar/26.4 branch).
+name: Build (NeoForge 26.4)
 on: [pull_request, push, workflow_dispatch]
 
 jobs:

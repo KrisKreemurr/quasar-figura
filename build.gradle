@@ -1,10 +1,10 @@
-// Quasar MC build of Figura for NeoForge 26.3.
+// Quasar MC build of Figura for NeoForge 26.4.
 // Replaces upstream's Architectury multi-loader build with a single ModDevGradle project.
 
 plugins {
     id 'java-library'
     id 'idea'
-    id 'net.neoforged.moddev' version '2.0.148'
+    id 'net.neoforged.moddev' version '2.0.150'
 }
 
 tasks.named('wrapper', Wrapper).configure {

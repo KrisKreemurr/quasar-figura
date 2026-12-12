@@ -42,7 +42,10 @@ public class KeybindList extends AbstractList {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        int mouseX = gui.mouseX();
+        int mouseY = gui.mouseY();
+        float delta = gui.partialTicks();
         // background and scissors
         UIHelper.blitSliced(gui, getX(), getY(), getWidth(), getHeight(), UIHelper.OUTLINE_FILL);
         enableScissors(gui);
@@ -51,7 +54,7 @@ public class KeybindList extends AbstractList {
             updateEntries();
 
         // children
-        super.extractRenderState(gui, mouseX, mouseY, delta);
+        super.extractRenderState(gui);
 
         // reset scissor
         gui.disableScissor();
@@ -146,7 +149,10 @@ public class KeybindList extends AbstractList {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+        public void extractRenderState(GuiGraphicsExtractor gui) {
+            int mouseX = gui.mouseX();
+            int mouseY = gui.mouseY();
+            float delta = gui.partialTicks();
             if (!this.isVisible()) return;
 
             helper.renderConflictBars(gui, keybindButton.getX() - 8, keybindButton.getY() + 2, 4, 16);
@@ -159,7 +165,7 @@ public class KeybindList extends AbstractList {
             setHovered(isMouseOver(mouseX, mouseY));
             if (isHovered()) {
                 gui.text(font, HOVERED_ARROW, getX() + 4, textY, UIHelper.adjustColor(0xFFFFFF));
-                if (keybindButton.isHoveredOrFocused())
+                if ((keybindButton.isHovered() || keybindButton.isFocused()))
                     helper.renderTooltip();
             }
 
@@ -167,7 +173,7 @@ public class KeybindList extends AbstractList {
             gui.text(font, this.keybind.getName(), getX() + 16, textY, UIHelper.adjustColor(0xFFFFFF));
 
             // render children
-            super.extractRenderState(gui, mouseX, mouseY, delta);
+            super.extractRenderState(gui);
         }
 
         @Override

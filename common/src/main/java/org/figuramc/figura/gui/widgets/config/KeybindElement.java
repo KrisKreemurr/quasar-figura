@@ -41,14 +41,17 @@ public class KeybindElement extends AbstractConfigElement {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        int mouseX = gui.mouseX();
+        int mouseY = gui.mouseY();
+        float delta = gui.partialTicks();
         if (!this.isVisible()) return;
 
         // reset enabled
         helper.renderConflictBars(gui, button.getX() - 8, button.getY() + 2, 4, 16);
 
         // super render
-        super.extractRenderState(gui, mouseX, mouseY, delta);
+        super.extractRenderState(gui);
     }
 
     @Override

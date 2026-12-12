@@ -175,7 +175,9 @@ public class ClientAPI {
     @LuaWhitelist
     @LuaMethodDoc("client.get_sound_statistics")
     public static String getSoundStatistics() {
-        return Minecraft.getInstance().getSoundManager().getChannelDebugString();
+        net.minecraft.client.gui.components.debug.DebugFact fact = new net.minecraft.client.gui.components.debug.DebugFact();
+        Minecraft.getInstance().getSoundManager().fillChannelDebug(fact);
+        return fact.result().getString();
     }
 
     @LuaWhitelist
@@ -266,8 +268,11 @@ public class ClientAPI {
     @LuaWhitelist
     @LuaMethodDoc("client.get_mouse_pos")
     public static FiguraVec2 getMousePos() {
+        // 26.4: the raw position is private; undo the GUI scaling of the public getter
         MouseHandler mouse = Minecraft.getInstance().mouseHandler;
-        return FiguraVec2.of(mouse.xpos(), mouse.ypos());
+        com.mojang.blaze3d.platform.Window window = Minecraft.getInstance().getWindow();
+        return FiguraVec2.of(mouse.getScaledXPos(window) * window.getScreenWidth() / window.getGuiScaledWidth(),
+                mouse.getScaledYPos(window) * window.getScreenHeight() / window.getGuiScaledHeight());
     }
 
     @LuaWhitelist

@@ -22,7 +22,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
@@ -266,17 +265,22 @@ public class BlockStateAPI {
     @LuaMethodDoc("blockstate.get_sounds")
     public Map<String, Object> getSounds() {
         Map<String, Object> sounds = new HashMap<>();
-        SoundType snd = blockState.getSoundType();
+        // 26.4: block sounds are data-driven sound sets; a missing sound gives an empty string.
+        net.minecraft.world.level.block.sounds.BlockSoundSet snd = blockState.getSounds(WorldAPI.getCurrentWorld());
 
-        sounds.put("pitch", snd.getPitch());
-        sounds.put("volume", snd.getVolume());
-        sounds.put("break", snd.getBreakSound().location().toString());
-        sounds.put("fall", snd.getFallSound().location().toString());
-        sounds.put("hit", snd.getHitSound().location().toString());
-        sounds.put("place", snd.getPlaceSound().location().toString());
-        sounds.put("step", snd.getStepSound().location().toString());
+        sounds.put("pitch", snd.pitch());
+        sounds.put("volume", snd.volume());
+        sounds.put("break", soundName(snd.breakSound()));
+        sounds.put("fall", soundName(snd.fallSound()));
+        sounds.put("hit", soundName(snd.hitSound()));
+        sounds.put("place", soundName(snd.placeSound()));
+        sounds.put("step", soundName(snd.stepSound()));
 
         return sounds;
+    }
+
+    private static String soundName(java.util.Optional<net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent>> sound) {
+        return sound.map(holder -> holder.value().location().toString()).orElse("");
     }
 
     @LuaWhitelist

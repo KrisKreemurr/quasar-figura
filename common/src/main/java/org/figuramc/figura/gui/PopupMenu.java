@@ -9,8 +9,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
@@ -95,7 +95,7 @@ public class PopupMenu {
             return;
         }
 
-        if (UIHelper.glAvailable()) GlStateManager._disableDepthTest(); // Quasar MC: no GL context on Vulkan
+        if (UIHelper.glAvailable()) {} // 26.4: GL state is per device and the pack runs on Vulkan // Quasar MC: no GL context on Vulkan
         Matrix3x2fStack pose = gui.pose();
         pose.pushMatrix();
 
@@ -119,13 +119,13 @@ public class PopupMenu {
 
         UIHelper.enableBlend();
         int frame = Configs.REDUCED_MOTION.value ? 0 : (int) ((FiguraMod.ticks / 5f) % 4);
-        gui.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, width / -2, -24, 0, frame * 26, width, 26, width, 26, width, 104);
+        gui.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, BACKGROUND, width / -2, -24, 0, frame * 26, width, 26, width, 26, width, 104);
 
         // icons
         pose.translate(0f, 0f);
         UIHelper.enableBlend();
         for (int i = 0; i < LENGTH; i++)
-            gui.blit(RenderPipelines.GUI_TEXTURED, ICONS, width / -2 + (18 * i), -24, 18 * i, i == index ? 18 : 0, 18, 18, 18, 18, width, 36);
+            gui.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, ICONS, width / -2 + (18 * i), -24, 18 * i, i == index ? 18 : 0, 18, 18, 18, 18, width, 36);
 
         // texts
         Font font = minecraft.font;

@@ -8,10 +8,8 @@ import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.GpuFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.MipmapStrategy;
-import net.minecraft.client.renderer.texture.SimpleTexture;
-import net.minecraft.client.renderer.texture.TextureContents;
-import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.figuramc.figura.FiguraMod;
@@ -48,7 +46,14 @@ import java.util.UUID;
         name = "Texture",
         value = "texture"
 )
-public class FiguraTexture extends SimpleTexture {
+// 26.4: AbstractTexture/SimpleTexture are gone. The texture is its own TextureHandle, registered through an
+// ExternalTextureProvider; the GPU texture is kept and rewritten on upload, recreated only when the size changes.
+public class FiguraTexture implements TextureHandle {
+
+    private final Identifier location;
+    private com.mojang.renderpearl.api.textures.@org.jetbrains.annotations.Nullable GpuTexture texture;
+    private com.mojang.renderpearl.api.textures.@org.jetbrains.annotations.Nullable GpuTextureView textureView;
+    private com.mojang.renderpearl.api.textures.GpuSampler sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST);
 
     /**
      * The ID of the texture, used to register to Minecraft.
@@ -67,7 +72,7 @@ public class FiguraTexture extends SimpleTexture {
     private boolean isClosed = false;
 
     public FiguraTexture(Avatar owner, String name, byte[] data) {
-        super(new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID()));
+        this.location = (new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID()));
 
         // Read image from wrapper
         NativeImage image;
@@ -87,27 +92,38 @@ public class FiguraTexture extends SimpleTexture {
     }
 
     public FiguraTexture(Avatar owner, String name, int width, int height) {
-        super(new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID()));
+        this.location = (new FiguraIdentifier("avatar_tex/" + owner.owner + "/" + UUID.randomUUID()));
         this.nativeImageTexture = new NativeImage(width, height, true);
         this.name = name;
         this.owner = owner;
     }
 
     public FiguraTexture(Avatar owner, String name, NativeImage image) {
-        super(new FiguraIdentifier("avatar_tex/" + owner.owner + "/custom/" + UUID.randomUUID()));
+        this.location = (new FiguraIdentifier("avatar_tex/" + owner.owner + "/custom/" + UUID.randomUUID()));
         this.nativeImageTexture = image;
         this.name = name;
         this.owner = owner;
     }
 
     @Override
-    public @NotNull TextureContents loadContents(ResourceManager resourceManager) throws IOException {
-        return new TextureContents(copy(), new TextureMetadataSection(false, false, MipmapStrategy.AUTO, 0));
+    public com.mojang.renderpearl.api.textures.GpuTextureView textureView() {
+        if (textureView == null)
+            uploadIfDirty(false, false);
+        return textureView;
     }
 
     @Override
-    public void apply(TextureContents textureContents) {
-        uploadIfDirty(false, false);
+    public com.mojang.renderpearl.api.textures.GpuSampler sampler() {
+        return sampler;
+    }
+
+    // the names the rest of Figura uses
+    public com.mojang.renderpearl.api.textures.GpuTextureView getTextureView() {
+        return textureView();
+    }
+
+    public com.mojang.renderpearl.api.textures.GpuSampler getSampler() {
+        return sampler;
     }
 
     // Quasar MC: set while TextureManager.close() runs (see TextureManagerCloseMixin)
@@ -117,7 +133,6 @@ public class FiguraTexture extends SimpleTexture {
         Minecraft.getInstance().execute(this::close);
     }
 
-    @Override
     public void close() {
         // Make sure it doesn't close twice (minecraft tries to close the texture when reloading textures
         if (isClosed) return;
@@ -130,19 +145,26 @@ public class FiguraTexture extends SimpleTexture {
         if (backup != null)
             backup.close();
 
-        super.close();
+        if (textureView != null)
+            textureView.close();
+        if (texture != null)
+            texture.close();
+        textureView = null;
+        texture = null;
         // Quasar MC: TextureManager.close() (game exit) closes every texture while iterating byPath; removing from
         // the map inside that loop threw a ConcurrentModificationException ("Shutdown failure!" crash report). The
         // whole map is discarded on exit anyway, so skip the removal then. (Minecraft.execute() runs immediately on
         // the render thread, so deferring with it did not help.) Only remove the entry if it is still this texture:
         // a reloaded avatar may have registered a new texture under the same name.
-        if (!textureManagerClosing)
-            ((TextureManagerAccessor) Minecraft.getInstance().getTextureManager()).getByPath().remove(this.getLocation(), this);
+        // (Texture ids carry a random UUID, so the entry under this id is always this texture.)
+        if (!textureManagerClosing && registered)
+            Minecraft.getInstance().getTextureManager().release(this.getLocation());
     }
 
     public void uploadIfDirty(boolean clamp, boolean blur) {
         if (!registered) {
-            Minecraft.getInstance().getTextureManager().register(this.getLocation(), this);
+            Minecraft.getInstance().getTextureManager().registerProvider(this.getLocation(),
+                    new ExternalTextureProvider(this, (id, dir) -> {}));
             registered = true;
         }
 
@@ -158,12 +180,17 @@ public class FiguraTexture extends SimpleTexture {
         }
     }
 
-    @Override
     protected void doLoad(NativeImage nativeImage) {
         GpuDevice gpuDevice = RenderSystem.getDevice();
-        this.texture = gpuDevice.createTexture(this.resourceId()::toString, 5, GpuFormat.RGBA8_UNORM, nativeImage.getWidth(), nativeImage.getHeight(), 1, 1);
-        this.textureView = gpuDevice.createTextureView(this.texture);
-        gpuDevice.createCommandEncoder().writeToTexture(this.texture, nativeImage);
+        if (this.texture == null || this.texture.getWidth(0) != nativeImage.getWidth() || this.texture.getHeight(0) != nativeImage.getHeight()) {
+            if (this.textureView != null)
+                this.textureView.close();
+            if (this.texture != null)
+                this.texture.close();
+            this.texture = gpuDevice.createTexture(this.location::toString, 5, GpuFormat.RGBA8_UNORM, nativeImage.getWidth(), nativeImage.getHeight(), 1, 1);
+            this.textureView = gpuDevice.createTextureView(this.texture);
+        }
+        nativeImage.writeToGpuTexture(gpuDevice.createCommandEncoder(), this.texture);
     }
 
     public void writeTexture(Path dest) throws IOException {
@@ -219,7 +246,7 @@ public class FiguraTexture extends SimpleTexture {
     }
 
     public Identifier getLocation() {
-        return this.resourceId();
+        return this.location;
     }
 
 

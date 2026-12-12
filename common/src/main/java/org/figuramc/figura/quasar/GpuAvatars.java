@@ -8,11 +8,11 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -282,7 +282,7 @@ public final class GpuAvatars {
             for (Draw d : draws) {
                 int indices = d.vertexCount() / 4 * 6;
                 pass.pushDebugGroup(() -> "Figura GPU avatar");
-                pass.setPipeline(RenderSystem.getCompiledPipeline(gpuPipeline(d.renderType().pipeline())));
+                pass.setPipeline(RenderSystem.getCompiledPipeline(gpuPipeline(d.renderType().pipelineProvider().apply(null)), pass.activeSubpass()));
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", d.renderType().dynamicTransforms());
                 for (PreparedRenderType.Texture tex : d.renderType().textures())

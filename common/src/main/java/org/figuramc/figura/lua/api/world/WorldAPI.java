@@ -1,5 +1,6 @@
 package org.figuramc.figura.lua.api.world;
 
+import org.figuramc.figura.utils.FiguraParseContext;
 import com.mojang.brigadier.StringReader;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.client.Minecraft;
@@ -568,7 +569,7 @@ public class WorldAPI {
         BlockPos pos = LuaUtils.parseVec3("newBlock", x, y, z).asBlockPos();
         try {
             Level level = getCurrentWorld();
-            BlockState block = BlockStateArgument.block(CommandBuildContext.simple(level.registryAccess(), level.enabledFeatures())).parse(new StringReader(string)).getState();
+            BlockState block = BlockStateArgument.INSTANCE.parse(new StringReader(string), FiguraParseContext.of(level)).getState();
             return new BlockStateAPI(block, pos);
         } catch (Exception e) {
             throw new LuaError("Could not parse block state from string: " + string);

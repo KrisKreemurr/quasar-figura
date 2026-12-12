@@ -76,7 +76,10 @@ public class EnumElement extends AbstractConfigElement {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        int mouseX = gui.mouseX();
+        int mouseY = gui.mouseY();
+        float delta = gui.partialTicks();
         if (!this.isVisible()) return;
 
         // reset enabled
@@ -99,7 +102,7 @@ public class EnumElement extends AbstractConfigElement {
             button.setTooltip(tooltip.get(selectedIndex));
 
         // super render
-        super.extractRenderState(gui, mouseX, mouseY, delta);
+        super.extractRenderState(gui);
     }
 
     @Override

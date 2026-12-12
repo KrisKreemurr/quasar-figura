@@ -14,9 +14,9 @@ public interface TextureAtlasAccessor {
     @Accessor("texturesByName")
     Map<Identifier, TextureAtlasSprite> figura$getTexturesByName();
 
-    @Invoker("getWidth")
+    @Accessor("width")
     int figura$getWidth();
 
-    @Invoker("getHeight")
+    @Accessor("height")
     int figura$getHeight();
 }

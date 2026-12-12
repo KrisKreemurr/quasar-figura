@@ -519,7 +519,8 @@ public class HostAPI {
         GpuBuffer gpuBuffer = RenderSystem.getDevice()
                 .createBuffer(() -> "Figura Screenshot buffer", 9, width * height * gpuTexture.getFormat().blockSize());
         CommandEncoder commandEncoder = RenderSystem.getDevice().createCommandEncoder();
-        RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(gpuTexture, gpuBuffer, 0, () -> {
+        RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(gpuTexture, gpuBuffer, 0, 0);
+        RenderSystem.queueFencedTask(() -> {
             try (com.mojang.renderpearl.api.buffers.GpuBufferSlice.MappedView readView = gpuBuffer.map(true, false)) {
                 for (int k = 0; k < height; k++) {
                     for (int l = 0; l < width; l++) {
@@ -530,7 +531,7 @@ public class HostAPI {
 
             }
             gpuBuffer.close();
-        }, 0);
+        });
         return owner.luaRuntime.texture.register(name, nativeImage, true);
     }
 

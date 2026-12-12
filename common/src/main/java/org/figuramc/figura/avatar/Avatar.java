@@ -695,7 +695,7 @@ public class Avatar {
 
         Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_FLAT);
         boolean quasarGl = org.figuramc.figura.utils.ui.UIHelper.glAvailable(); // Quasar MC: no GL context on Vulkan
-        if (quasarGl) GlStateManager._disableDepthTest();
+        if (quasarGl) {} // 26.4: GL state is per device and the pack runs on Vulkan
 
         renderer.entity = entity;
 
@@ -708,7 +708,7 @@ public class Avatar {
         if (renderer.renderSpecialParts() > 0)
             ((FiguraBufferSource) renderer.bufferSource).endBatch();
 
-        if (quasarGl) GlStateManager._enableDepthTest();
+        if (quasarGl) {} // 26.4: GL state is per device and the pack runs on Vulkan
         Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_3D);
         stack.popPose();
 

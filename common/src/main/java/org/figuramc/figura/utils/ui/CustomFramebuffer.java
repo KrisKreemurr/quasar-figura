@@ -30,7 +30,7 @@ public class CustomFramebuffer {
             height = nHeight;
 
             if (this.fbo != -1) {
-                GlStateManager._glDeleteFramebuffers(this.fbo);
+                {} // 26.4: GL state is per device and the pack runs on Vulkan
                 fbo = -1;
             }
             if (this.colorAttachment != -1) {
@@ -46,22 +46,22 @@ public class CustomFramebuffer {
             this.colorAttachment = TextureUtil.generateTextureId();
             this.depthStencilAttachment = TextureUtil.generateTextureId();
 
-            GlStateManager._bindTexture(this.depthStencilAttachment);
-            GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH24_STENCIL8, width, height, 0, GL30.GL_DEPTH_STENCIL, GL30.GL_UNSIGNED_INT_24_8, null);
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
 
-            GlStateManager._bindTexture(this.colorAttachment);
-            GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, width, height, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, null);
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
 
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.fbo);
-            GlStateManager._bindTexture(this.colorAttachment);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-            GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, this.colorAttachment, 0);
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
 
-            GlStateManager._bindTexture(this.depthStencilAttachment);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-            GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_STENCIL_ATTACHMENT, GL11.GL_TEXTURE_2D, this.depthStencilAttachment, 0);
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
+            {} // 26.4: GL state is per device and the pack runs on Vulkan
         }
     }
 
@@ -71,10 +71,10 @@ public class CustomFramebuffer {
 
     public void drawToScreen(int viewWidth, int viewHeight) {
         RenderSystem.assertOnRenderThread();
-        GlStateManager._colorMask(true, true, true, true);
-        GlStateManager._disableDepthTest();
-        GlStateManager._depthMask(false);
-        GlStateManager._viewport(0, 0, viewWidth, viewHeight);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
         // TODO: Port this, not important, goes unused anyway
 /*
         Minecraft minecraftClient = Minecraft.getInstance();
@@ -101,8 +101,8 @@ public class CustomFramebuffer {
         bufferBuilder.addVertex(0f, 0f, 0f).setUv(0f, 1f).setColor(0xFF, 0xFF, 0xFF, 0xFF);
         BufferUploader.draw(bufferBuilder.build());
         shader.clear();
-        GlStateManager._depthMask(true);
-        GlStateManager._colorMask(true, true, true, true);
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
+        {} // 26.4: GL state is per device and the pack runs on Vulkan
 
     }
 }*/

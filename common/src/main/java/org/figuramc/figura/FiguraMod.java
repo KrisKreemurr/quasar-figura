@@ -20,7 +20,6 @@ import org.figuramc.figura.entries.EntryPointManager;
 import org.figuramc.figura.font.Emojis;
 import org.figuramc.figura.lua.FiguraLuaPrinter;
 import org.figuramc.figura.lua.docs.FiguraDocsManager;
-import org.figuramc.figura.mixin.gui.DebugScreenEntriesAccessor;
 import org.figuramc.figura.mixin.MinecraftAccesor;
 import org.figuramc.figura.gui.widgets.DebugEntryFigura;
 import org.figuramc.figura.permissions.PermissionManager;
@@ -67,7 +66,7 @@ public class FiguraMod {
         CacheAvatarLoader.init();
         FiguraDocsManager.init();
         FiguraRuntimeResources.init();
-        DebugScreenEntriesAccessor.figura$invokeRegister(FIGURA_DEBUG_KEY, new DebugEntryFigura());
+        // 26.4: the F3 entry is registered through the client registry (FiguraModClientNeoForge)
 
         GeckoLibCompat.init();
         SimpleVCCompat.init();

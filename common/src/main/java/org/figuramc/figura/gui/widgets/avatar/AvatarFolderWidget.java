@@ -66,7 +66,10 @@ public class AvatarFolderWidget extends AbstractAvatarWidget {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        int mouseX = gui.mouseX();
+        int mouseY = gui.mouseY();
+        float delta = gui.partialTicks();
         if (!isVisible() || !this.button.isVisible())
             return;
 
@@ -77,12 +80,12 @@ public class AvatarFolderWidget extends AbstractAvatarWidget {
             for (AbstractAvatarWidget value : entries.values())
                 value.button.setVisible(value.getY() < y1 && value.getY() + value.getHeight() > y0);
 
-            super.extractRenderState(gui, mouseX, mouseY, delta);
+            super.extractRenderState(gui);
 
             for (AbstractAvatarWidget value : entries.values())
                 value.button.setVisible(true);
         } else {
-            super.extractRenderState(gui, mouseX, mouseY, delta);
+            super.extractRenderState(gui);
         }
     }
 

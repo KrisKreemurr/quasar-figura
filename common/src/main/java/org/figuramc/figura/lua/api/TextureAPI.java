@@ -6,7 +6,6 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -155,29 +154,9 @@ public class TextureAPI {
         Identifier resourceLocation = LuaUtils.parsePath(path);
         // is there a way to check if an atlas exists without getAtlas? cause that is the only thing that will cause an error, and try catch blocks can be pricy
         try {
-            AbstractTexture atlas = Minecraft.getInstance().getTextureManager().getTexture(resourceLocation);
-            if (!(atlas instanceof TextureAtlas))
+            NativeImage nativeImage = org.figuramc.figura.utils.AtlasReadback.read(resourceLocation);
+            if (nativeImage == null)
                 throw new LuaError("Resource is not a texture atlas: " + resourceLocation);
-
-            GpuTexture atlasGpuTexture = atlas.getTexture();
-            TextureAtlasAccessor atlasAccessor = (TextureAtlasAccessor) atlas;
-            NativeImage nativeImage = new NativeImage(atlasAccessor.figura$getWidth(), atlasAccessor.figura$getHeight(), false);
-            int width = atlasAccessor.figura$getWidth();
-            int height = atlasAccessor.figura$getHeight();
-
-            CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-            GpuBuffer gpuBuffer = RenderSystem.getDevice().createBuffer(() -> "Atlas Read Buffer", 9, width * height * atlasGpuTexture.getFormat().blockSize());
-            encoder.copyTextureToBuffer(atlasGpuTexture, gpuBuffer, 0, () -> {
-                try (com.mojang.renderpearl.api.buffers.GpuBufferSlice.MappedView readView = gpuBuffer.map(true, false)) {
-                    for (int k = 0; k < height; k++) {
-                        for (int l = 0; l < width; l++) {
-                            int m = readView.data().getInt((l + k * width) * atlasGpuTexture.getFormat().blockSize());
-                            nativeImage.setPixelABGR(l, height - k - 1, m | 0xFF000000);
-                        }
-                    }
-                }
-                gpuBuffer.close();
-            }, 0);
             return register(name, nativeImage, false);
         } catch (Exception ignored) {}
         try {

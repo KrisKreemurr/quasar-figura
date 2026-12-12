@@ -49,9 +49,7 @@ public class DebugEntryFigura implements DebugScreenEntry {
 
         lines.add("");
 
-        for (String line : lines) {
-            debugScreenDisplayer.addLine(line);
-        }
+        debugScreenDisplayer.addToGroup(net.minecraft.client.gui.components.debug.DebugGroups.MISC, lines);
     }
 
     @Override

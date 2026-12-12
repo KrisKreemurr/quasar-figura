@@ -30,8 +30,11 @@ public class AvatarWidget extends AbstractAvatarWidget {
             AvatarList.selectedEntry = avatar.getTheActualPathForThis();
         }) {
             @Override
-            protected void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
-                super.extractContents(gui, mouseX, mouseY, delta);
+            protected void extractContents(GuiGraphicsExtractor gui) {
+                int mouseX = gui.mouseX();
+                int mouseY = gui.mouseY();
+                float delta = gui.partialTicks();
+                super.extractContents(gui);
 
                 // selected border
                 if (instance.isOf(AvatarList.selectedEntry))

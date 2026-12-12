@@ -15,8 +15,8 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import org.lwjgl.system.MemoryUtil;
 
@@ -62,7 +62,7 @@ public final class AvatarRate {
             for (GpuDraw d : draws) {
                 int indices = d.vertexCount() / 4 * 6;
                 pass.pushDebugGroup(() -> "Figura reused avatar");
-                pass.setPipeline(RenderSystem.getCompiledPipeline(d.renderType().pipeline()));
+                pass.setPipeline(RenderSystem.getCompiledPipeline(d.renderType().pipelineProvider().apply(null), pass.activeSubpass()));
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", d.transforms());
                 for (PreparedRenderType.Texture tex : d.renderType().textures())

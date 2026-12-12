@@ -61,18 +61,24 @@ public class BackendMotdWidget extends AbstractTextAreaWidget {
         UIHelper.blitSliced(graphics, this.getX() - this.innerPadding(), this.getY() - this.innerPadding(), this.getWidth() + this.totalInnerPadding(), this.getHeight() + this.totalInnerPadding(), UIHelper.OUTLINE_FILL);
     }
 
-    public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
+        float delta = graphics.partialTicks();
         if (this.visible) {
             if (!scrollable()) {
                 extractBackground(graphics);
-                extractContents(graphics, mouseX, mouseY, delta);
+                extractContents(graphics);
             } else {
-                super.extractWidgetRenderState(graphics, mouseX, mouseY, delta);
+                super.extractWidgetRenderState(graphics);
             }
         }
     }
 
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
+        float delta = graphics.partialTicks();
         int xx = this.getX() + this.innerPadding();
         int yy = this.getY() + this.innerPadding();
 
@@ -123,7 +129,7 @@ public class BackendMotdWidget extends AbstractTextAreaWidget {
     }
 
     private int getScrollBarHeight() {
-        return Mth.clamp((int)((float)(this.height * this.height) / (float)this.contentHeight()), 32, this.height);
+        return Math.clamp((int)((float)(this.height * this.height) / (float)this.contentHeight()), 32, this.height);
     }
 
     protected boolean withinContentAreaPoint(double d, double e) {

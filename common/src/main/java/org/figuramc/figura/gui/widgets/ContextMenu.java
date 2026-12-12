@@ -44,7 +44,10 @@ public class ContextMenu extends AbstractContainerElement {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
+        int mouseX = gui.mouseX();
+        int mouseY = gui.mouseY();
+        float delta = gui.partialTicks();
         if (!isVisible()) return;
 
         // outline
@@ -57,13 +60,13 @@ public class ContextMenu extends AbstractContainerElement {
             UIHelper.blitSliced(gui, getX() + 1, y, getWidth() - 2, height, i % 2 == 1 ? 32f : 16f, 0f, 16, 16, 48, 16, BACKGROUND);
 
             // button
-            entries.get(i).extractRenderState(gui, mouseX, mouseY, delta);
+            entries.get(i).extractRenderState(gui);
 
             y += height;
         }
 
         if (nestedContext != null) {
-            nestedContext.extractRenderState(gui, mouseX, mouseY, delta);
+            nestedContext.extractRenderState(gui);
             if (nestedContext.parent instanceof Button button)
                 button.setHovered(true);
         }
@@ -225,7 +228,10 @@ public class ContextMenu extends AbstractContainerElement {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+        protected void extractContents(GuiGraphicsExtractor gui) {
+            int mouseX = gui.mouseX();
+            int mouseY = gui.mouseY();
+            float delta = gui.partialTicks();
             // draw line
             gui.fill(this.getX() + 4, getY() + 4, this.getX() + this.getWidth() - 4, getY() + 5, 0xFF000000 + net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.DARK_GRAY).getValue());
         }
@@ -248,9 +254,12 @@ public class ContextMenu extends AbstractContainerElement {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor gui, int mouseX, int mouseY, float delta) {
+        protected void extractContents(GuiGraphicsExtractor gui) {
+            int mouseX = gui.mouseX();
+            int mouseY = gui.mouseY();
+            float delta = gui.partialTicks();
             // super
-            super.extractContents(gui, mouseX, mouseY, delta);
+            super.extractContents(gui);
 
             // draw arrow
             Font font = Minecraft.getInstance().font;
