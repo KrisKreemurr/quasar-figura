@@ -969,6 +969,16 @@ public class Avatar {
             renderer.vanillaModelData.update(entityModel);
             return;
         }
+        // matrix-skip-2: in the main view, between the avatar's updates (avatar update rate, e.g. 120/s) the draw reuses
+        // the last build, so the walk's matrices aren't used; they're refreshed on the next update frame, which is
+        // also the only time scripts run and read them. Pivot avatars keep the walk every frame (held items).
+        if (!org.figuramc.figura.quasar.QuasarRenderPasses.extraPass && !quasarHadPivots
+                && !org.figuramc.figura.utils.ui.UIHelper.paperdoll
+                && renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer ir
+                && ir.quasarRateCache.fresh(org.figuramc.figura.quasar.AvatarRate.intervalNanos(isHost))) {
+            renderer.vanillaModelData.update(entityModel);
+            return;
+        }
 
         FiguraMod.pushProfiler(FiguraMod.MOD_ID);
         FiguraMod.pushProfiler(this);

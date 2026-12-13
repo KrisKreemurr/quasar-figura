@@ -220,6 +220,11 @@ public final class AvatarRate {
             valid = false;
         }
 
+        /** matrix-skip-2: a build from within {@code interval} that the coming draw will most likely reuse */
+        public boolean fresh(long interval) {
+            return valid && interval > 0 && System.nanoTime() - time < interval;
+        }
+
         Batch batch(RenderType type, boolean primary) {
             Batch b;
             if (used < batches.size()) {
