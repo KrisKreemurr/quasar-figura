@@ -954,29 +954,42 @@ public class Avatar {
         return true;
     }
 
-    /** Quasar MC matrix-skip-1: whether the last main-view matrix walk produced pivot-part anchors */
-    private boolean quasarHadPivots = true;
+    // Quasar MC matrix-skip-1/2/3: the last main-view matrix walk's pose and its pivot-part anchors (held items,
+    // armour), so skipped walks can still hand out anchors, moved to the current pose
+    private org.joml.Matrix4f quasarWalkPose;
+    private final org.joml.Matrix3f quasarWalkNormal = new org.joml.Matrix3f();
+    private final java.util.List<Object[]> quasarWalkPivots = new java.util.ArrayList<>(); // {ParentType, Matrix4f, Matrix3f}
+    private final org.joml.Matrix4f quasarDelta = new org.joml.Matrix4f();
+    private final org.joml.Matrix3f quasarDeltaN = new org.joml.Matrix3f();
 
     public void updateMatrices(EntityModel<?> entityModel, PoseStack stack) {
         if (renderer == null || !loaded)
             return;
 
-        // Quasar MC matrix-skip-1: extra passes (shadows, body data) never keep the walk's part-to-world matrices
-        // (see ImmediateFiguraRenderer), so the full part walk there only fed pivot parts (held items/armour anchors).
-        // When the last main-view walk produced no pivots, an extra pass only needs the vanilla model pose.
-        // Profiled at ~6 % of the render thread: the walk ran on every submit, 3-4 per frame with shadows.
-        if (org.figuramc.figura.quasar.QuasarRenderPasses.extraPass && !quasarHadPivots) {
+        // Quasar MC matrix-skip: the full part walk is only needed for the main view's update frames (avatar update
+        // rate, e.g. 120/s), where scripts run and the drawn build is new. Extra passes (shadows, body data) never
+        // keep the walk's part-to-world matrices, and between updates the main view reuses the last build. Those
+        // only need the vanilla pose plus pivot anchors, which are the last walk's anchors moved by
+        // (current pose x walk pose^-1), the same delta reused builds are moved by.
+        // Profiled at ~6 % of the render thread when the walk ran on every submit (3-4 per frame).
+        boolean extra = org.figuramc.figura.quasar.QuasarRenderPasses.extraPass;
+        if (quasarWalkPose != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll
+                && (extra || (renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer ir
+                        && ir.quasarRateCache.fresh(org.figuramc.figura.quasar.AvatarRate.intervalNanos(isHost))))) {
             renderer.vanillaModelData.update(entityModel);
-            return;
-        }
-        // matrix-skip-2: in the main view, between the avatar's updates (avatar update rate, e.g. 120/s) the draw reuses
-        // the last build, so the walk's matrices aren't used; they're refreshed on the next update frame, which is
-        // also the only time scripts run and read them. Pivot avatars keep the walk every frame (held items).
-        if (!org.figuramc.figura.quasar.QuasarRenderPasses.extraPass && !quasarHadPivots
-                && !org.figuramc.figura.utils.ui.UIHelper.paperdoll
-                && renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer ir
-                && ir.quasarRateCache.fresh(org.figuramc.figura.quasar.AvatarRate.intervalNanos(isHost))) {
-            renderer.vanillaModelData.update(entityModel);
+            renderer.pivotCustomizations.values().forEach(Queue::clear);
+            if (!quasarWalkPivots.isEmpty()) {
+                PoseStack.Pose now = stack.last();
+                quasarDelta.set(now.pose()).mul(new org.joml.Matrix4f(quasarWalkPose).invert());
+                quasarDeltaN.set(now.normal()).mul(new org.joml.Matrix3f(quasarWalkNormal).invert());
+                for (Object[] e : quasarWalkPivots) {
+                    org.joml.Matrix4f m = new org.joml.Matrix4f(quasarDelta).mul((org.joml.Matrix4f) e[1]);
+                    org.joml.Matrix3f n = new org.joml.Matrix3f(quasarDeltaN).mul((org.joml.Matrix3f) e[2]);
+                    renderer.pivotCustomizations
+                            .computeIfAbsent((org.figuramc.figura.model.ParentType) e[0], k -> new java.util.concurrent.ConcurrentLinkedQueue<>())
+                            .add(Pair.of(FiguraMat4.of().set(m), FiguraMat3.of().set(n)));
+                }
+            }
             return;
         }
 
@@ -989,11 +1002,13 @@ public class Avatar {
         renderer.currentFilterScheme = PartFilterScheme.MODEL;
         renderer.setMatrices(stack);
         renderer.updateMatrices();
-        if (!org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) {
-            boolean pivots = false;
-            for (Queue<Pair<FiguraMat4, FiguraMat3>> q : renderer.pivotCustomizations.values())
-                if (!q.isEmpty()) { pivots = true; break; }
-            quasarHadPivots = pivots;
+        if (!extra && !org.figuramc.figura.utils.ui.UIHelper.paperdoll) {
+            quasarWalkPose = new org.joml.Matrix4f(stack.last().pose());
+            quasarWalkNormal.set(stack.last().normal());
+            quasarWalkPivots.clear();
+            for (Map.Entry<org.figuramc.figura.model.ParentType, java.util.concurrent.ConcurrentLinkedQueue<Pair<FiguraMat4, FiguraMat3>>> q : renderer.pivotCustomizations.entrySet())
+                for (Pair<FiguraMat4, FiguraMat3> pr : q.getValue())
+                    quasarWalkPivots.add(new Object[]{q.getKey(), pr.getFirst().toMatrix4f(), pr.getSecond().toMatrix3f()});
         }
 
         FiguraMod.popProfiler(3);
