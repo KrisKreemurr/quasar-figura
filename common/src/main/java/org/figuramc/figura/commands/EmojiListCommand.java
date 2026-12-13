@@ -29,7 +29,12 @@ class EmojiListCommand {
         LiteralArgumentBuilder<FiguraClientCommandSource> load = LiteralArgumentBuilder.literal("emojis");
 
         RequiredArgumentBuilder<FiguraClientCommandSource, String> path = RequiredArgumentBuilder.argument("category", StringArgumentType.greedyString());
-        path.suggests(EmojiListCommand::getSuggestions);
+        // 26.4: suggestions must be a vanilla CustomSuggestion (a plain lambda breaks joining any world when
+        // NeoForge merges client commands); the category list is fixed once resources have loaded.
+        java.util.List<String> categories = new java.util.ArrayList<>();
+        categories.add("all");
+        categories.addAll(Emojis.getCategoryNames());
+        path.suggests(new net.minecraft.commands.suggestions.SuggestLiteralString(categories).toBrigadier());
         path.executes(EmojiListCommand::listCategory);
 
         return load.then(path);

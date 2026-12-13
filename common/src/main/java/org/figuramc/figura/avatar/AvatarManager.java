@@ -157,6 +157,10 @@ public class AvatarManager {
     }
 
     private static Avatar getAvatarForEntity(Entity entity) {
+        // 26.4: an entity without an id yet (e.g. the camera entity while a world is closing) has no avatar
+        if (((org.figuramc.figura.mixin.EntityAccessor) entity).figura$getRawId() == 0)
+            return null;
+
         // get loaded
         Avatar loaded = LOADED_CEM.get(entity.getId());
         if (loaded != null)

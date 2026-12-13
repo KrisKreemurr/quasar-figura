@@ -11,4 +11,8 @@ public interface EntityAccessor {
 
     @Accessor
     Level getLevel();
+
+    /** 26.4: Entity.getId() throws until the entity has an id; this reads the raw field (0 = not assigned). */
+    @Accessor("id")
+    int figura$getRawId();
 }
