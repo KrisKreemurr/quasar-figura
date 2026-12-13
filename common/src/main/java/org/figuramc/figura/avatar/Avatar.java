@@ -954,9 +954,21 @@ public class Avatar {
         return true;
     }
 
+    /** Quasar MC matrix-skip-1: whether the last main-view matrix walk produced pivot-part anchors */
+    private boolean quasarHadPivots = true;
+
     public void updateMatrices(EntityModel<?> entityModel, PoseStack stack) {
         if (renderer == null || !loaded)
             return;
+
+        // Quasar MC matrix-skip-1: extra passes (shadows, body data) never keep the walk's part-to-world matrices
+        // (see ImmediateFiguraRenderer), so the full part walk there only fed pivot parts (held items/armour anchors).
+        // When the last main-view walk produced no pivots, an extra pass only needs the vanilla model pose.
+        // Profiled at ~6 % of the render thread: the walk ran on every submit, 3-4 per frame with shadows.
+        if (org.figuramc.figura.quasar.QuasarRenderPasses.extraPass && !quasarHadPivots) {
+            renderer.vanillaModelData.update(entityModel);
+            return;
+        }
 
         FiguraMod.pushProfiler(FiguraMod.MOD_ID);
         FiguraMod.pushProfiler(this);
@@ -967,6 +979,12 @@ public class Avatar {
         renderer.currentFilterScheme = PartFilterScheme.MODEL;
         renderer.setMatrices(stack);
         renderer.updateMatrices();
+        if (!org.figuramc.figura.quasar.QuasarRenderPasses.extraPass) {
+            boolean pivots = false;
+            for (Queue<Pair<FiguraMat4, FiguraMat3>> q : renderer.pivotCustomizations.values())
+                if (!q.isEmpty()) { pivots = true; break; }
+            quasarHadPivots = pivots;
+        }
 
         FiguraMod.popProfiler(3);
     }
