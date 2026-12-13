@@ -181,6 +181,9 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
         // Quasar MC: an extra draw of this frame (shadow passes): reuse this frame's pose, run no script events
         final boolean quasarExtraPass = org.figuramc.figura.quasar.QuasarRenderPasses.extraPass;
+        // read at submit time like extraPass: the build runs later (feature prepare), when the flags may have changed
+        final boolean quasarPortalPass = quasarExtraPass && org.figuramc.figura.quasar.QuasarRenderPasses.portalPass;
+        final boolean quasarMainPose = quasarExtraPass && !quasarPortalPass && org.figuramc.figura.quasar.QuasarRenderPasses.mainPose;
 
         Matrix4f lastPs = new Matrix4f(lastPose);
         PoseStack poseStack2 = new PoseStack();
@@ -210,14 +213,24 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             boolean quasarSelf = entity == Minecraft.getInstance().player;
             int quasarKey = org.figuramc.figura.quasar.AvatarRate.key(filter.ordinal(), translucent, glowing,
                     quasarSelf && Minecraft.getInstance().options.getCameraType().isFirstPerson());
+            // Main-pose passes (Quasium's character shadows) only ever reuse the on-screen build: if they
+            // rebuilt it they'd take the avatar's update from the next visible frame, which then skipped its render
+            // event (jiggle physics stepped irregularly and trailed the body) and showed a build extracted in third
+            // person (head visible in first person). If there's no on-screen build to reuse, they use the shadow cache.
             org.figuramc.figura.quasar.AvatarRate.Cache quasarCache = quasarIr == null ? null
-                    : org.figuramc.figura.quasar.QuasarRenderPasses.portalPass ? quasarIr.quasarRateCachePortal
-                    : quasarExtraPass && !org.figuramc.figura.quasar.QuasarRenderPasses.mainPose
-                    ? quasarIr.quasarRateCacheExtra : quasarIr.quasarRateCache;
+                    : quasarPortalPass ? quasarIr.quasarRateCachePortal
+                    : quasarExtraPass && !quasarMainPose ? quasarIr.quasarRateCacheExtra : quasarIr.quasarRateCache;
+            // (not reused once it's older than a few of the avatar's own updates: the body isn't drawn on screen)
+            long quasarInterval = quasarMainPose
+                    ? Math.max(250_000_000L, 4 * org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))
+                    : quasarExtraPass ? org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf)
+                    : org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf);
+            if (quasarMainPose && quasarCache != null && !quasarCache.canReplay(quasarKey, quasarInterval)) {
+                quasarCache = quasarIr.quasarRateCacheExtra;
+                quasarInterval = org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf);
+            }
             if (quasarCache != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
-                    && quasarCache.canReplay(quasarKey, quasarExtraPass && !org.figuramc.figura.quasar.QuasarRenderPasses.mainPose
-                            ? org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf)
-                            : org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))) {
+                    && quasarCache.canReplay(quasarKey, quasarInterval)) {
                 long tReplay = org.figuramc.figura.quasar.FiguraTimings.start();
                 quasarCache.replay(poseStack2.last(), bufferSource);
                 org.figuramc.figura.quasar.FiguraTimings.stop(org.figuramc.figura.quasar.FiguraTimings.Part.MODEL, tReplay);
