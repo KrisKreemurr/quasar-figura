@@ -89,6 +89,10 @@ public final class AvatarCrowd {
             p.snapTo(pos.x, pos.y, pos.z, yaw(m), 0f);
             p.yHeadRot = p.yBodyRot = yaw(m);
             m.player = p;
+            // trusted like a friend (High): avatars may then hide the vanilla body etc.; with a Low default trust the
+            // copies drew the vanilla player under every avatar (two bodies each)
+            org.figuramc.figura.permissions.PermissionManager.setTemporary(m.id,
+                    org.figuramc.figura.permissions.Permissions.Category.HIGH);
             AvatarManager.setAvatar(m.id, nbt);
             AvatarManager.markLocalOnly(m.id); // after setAvatar (it clears the mark): no backend lookup
             level.addEntity(p);
@@ -137,7 +141,10 @@ public final class AvatarCrowd {
     }
 
     private static void forget() {
-        for (Member m : MEMBERS) AvatarManager.forgetLocalOnly(m.id);
+        for (Member m : MEMBERS) {
+            AvatarManager.forgetLocalOnly(m.id);
+            org.figuramc.figura.permissions.PermissionManager.removeTemporary(m.id);
+        }
         MEMBERS.clear();
         level = null;
     }

@@ -146,6 +146,15 @@ public class PermissionManager {
         return pack;
     }
 
+    /** Quasar MC test crowd: a made-up player with a set trust level, for this session only (removed on clear). */
+    public static void setTemporary(UUID id, Permissions.Category category) {
+        PLAYERS.put(id, new PermissionPack.PlayerPermissionPack(CATEGORIES.get(category), id.toString()));
+    }
+
+    public static void removeTemporary(UUID id) {
+        PLAYERS.remove(id);
+    }
+
     public static PermissionPack.PlayerPermissionPack getMobPermissions(UUID id) {
         PermissionPack.PlayerPermissionPack pack = new PermissionPack.PlayerPermissionPack(CATEGORIES.get(Permissions.Category.MAX), id.toString());
         pack.insert(Permissions.OFFSCREEN_RENDERING, 0, FiguraMod.MOD_ID);
