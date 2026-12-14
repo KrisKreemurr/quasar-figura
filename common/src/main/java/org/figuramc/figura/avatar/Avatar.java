@@ -105,6 +105,8 @@ public class Avatar {
     public CompoundTag nbt;
     public boolean loaded = true;
     public final boolean isHost;
+    /** Quasar MC crowd-rate-1: squared distance to the camera at the last submit (main camera, also for extra passes) */
+    public double quasarDistSq;
 
     //metadata
     public String name, entityName;
@@ -980,7 +982,7 @@ public class Avatar {
         boolean extra = org.figuramc.figura.quasar.QuasarRenderPasses.extraPass;
         if (quasarWalkPose != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll
                 && (extra || (renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer ir
-                        && ir.quasarRateCache.fresh(org.figuramc.figura.quasar.AvatarRate.intervalNanos(isHost))))) {
+                        && ir.quasarRateCache.fresh(org.figuramc.figura.quasar.AvatarRate.intervalNanos(isHost, quasarDistSq))))) {
             renderer.vanillaModelData.update(entityModel);
             renderer.pivotCustomizations.values().forEach(Queue::clear);
             if (!quasarWalkPivots.isEmpty()) {

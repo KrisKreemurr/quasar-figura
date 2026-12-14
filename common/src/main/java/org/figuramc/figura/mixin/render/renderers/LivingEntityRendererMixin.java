@@ -145,6 +145,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
 
         M model = getModel();
 
+        localAvatar.quasarDistSq = livingEntityRenderState.distanceToCameraSq;
         figura$transformParts(localAvatar, model);
         localAvatar.updateMatrices(model, poseStack);
         if (localAvatar.luaRuntime != null)
@@ -222,12 +223,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
                     : quasarExtraPass && !quasarMainPose ? quasarIr.quasarRateCacheExtra : quasarIr.quasarRateCache;
             // (not reused once it's older than a few of the avatar's own updates: the body isn't drawn on screen)
             long quasarInterval = quasarMainPose
-                    ? Math.max(250_000_000L, 4 * org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf))
-                    : quasarExtraPass ? org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf)
-                    : org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf);
+                    ? Math.max(250_000_000L, 4 * org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf, avatar.quasarDistSq))
+                    : quasarExtraPass ? org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf, avatar.quasarDistSq)
+                    : org.figuramc.figura.quasar.AvatarRate.intervalNanos(quasarSelf, avatar.quasarDistSq);
             if (quasarMainPose && quasarCache != null && !quasarCache.canReplay(quasarKey, quasarInterval)) {
                 quasarCache = quasarIr.quasarRateCacheExtra;
-                quasarInterval = org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf);
+                quasarInterval = org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf, avatar.quasarDistSq);
             }
             if (quasarCache != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
                     && quasarCache.canReplay(quasarKey, quasarInterval)) {

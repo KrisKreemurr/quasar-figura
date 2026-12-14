@@ -100,6 +100,23 @@ public final class AvatarRate {
     }
 
     /**
+     * Quasar MC crowd-rate-1: other players' avatars update less often the farther they are from the camera, by time,
+     * so far avatars keep reusing builds even when the frame rate falls (the plain rate cap stops saving anything once
+     * FPS drops below it). Own avatar unchanged. Within 16 blocks: the set rate; to 32: at most 60/s; to 64: 30/s;
+     * beyond: 15/s.
+     */
+    public static long intervalNanos(boolean self, double distSq) {
+        long iv = intervalNanos(self);
+        if (self || distSq <= 16 * 16) return iv;
+        long tier = distSq <= 32 * 32 ? 16_666_667L : distSq <= 64 * 64 ? 33_333_333L : 66_666_667L;
+        return Math.max(iv, tier);
+    }
+
+    public static long extraIntervalNanos(boolean self, double distSq) {
+        return Math.max(extraIntervalNanos(self), intervalNanos(self, distSq));
+    }
+
+    /**
      * Extra passes (the player shadow): "Shadow Update Rate" setting. Half of the avatar's rate by default
      * (a soft shadow doesn't show the difference); the build still follows the player every frame through the
      * pose delta. With the avatar at "Every frame", the relative options use the monitor's refresh rate.
