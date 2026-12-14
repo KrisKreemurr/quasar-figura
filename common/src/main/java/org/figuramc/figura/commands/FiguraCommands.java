@@ -53,6 +53,9 @@ public class FiguraCommands {
         // emoji list
         root.then(EmojiListCommand.getCommand());
 
+        // Quasar MC: test crowd of your own avatar (client only)
+        root.then(org.figuramc.figura.quasar.AvatarCrowd.getCommand());
+
         return root;
     }
 

@@ -238,6 +238,16 @@ public class AvatarManager {
 
     // -- avatar management -- // 
 
+    // Quasar MC test crowd: a made-up player whose avatar is set locally, never fetched from the backend
+    public static void markLocalOnly(UUID id) {
+        FETCHED_USERS.add(id);
+    }
+
+    public static void forgetLocalOnly(UUID id) {
+        clearAvatars(id);
+        LOADED_USERS.remove(id);
+    }
+
     // removes an loaded avatar
     public static void clearAvatars(UUID id) {
         FETCHED_USERS.remove(id);

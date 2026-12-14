@@ -94,6 +94,7 @@ public class FiguraMod {
         if (Minecraft.getInstance().player != null) {
             popPushProfiler("avatars");
             AvatarManager.tickLoadedAvatars();
+            org.figuramc.figura.quasar.AvatarCrowd.tick();
         }
         popPushProfiler("chatPrint");
         FiguraLuaPrinter.printChatFromQueue();
