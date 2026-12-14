@@ -18,6 +18,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ModelSubmitBindMixin {
     @Inject(method = "submitModel", at = @At("HEAD"))
     private void figura$bindCallbacks(CallbackInfo ci, @Local(argsOnly = true) Model<?> model, @Local(argsOnly = true) Object state) {
+        // Quasar MC callback-skip-1: runs for every model submitted (every mob, every frame); nothing to bind unless
+        // some holder registered callbacks this frame, and then no varargs array or list checks either
+        if (FiguraCallbackFrame.idle()) return;
         FiguraCallbackFrame.bindWithState(model, state,
                 (FiguraSubmitCallBackExtension) model,
                 (FiguraSubmitCallBackExtension) (Object) model.root());

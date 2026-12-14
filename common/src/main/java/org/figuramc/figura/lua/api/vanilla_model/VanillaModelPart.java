@@ -27,6 +27,8 @@ public class VanillaModelPart extends VanillaPart {
     private float backupScaleX, backupScaleY, backupScaleZ;
     private boolean originVisible;
     private boolean saved;
+    /** Quasar MC pose-skip-1: whether pre/posTransform changed the vanilla part since the last restore */
+    private boolean modified;
 
     // part getters
     private final FiguraVec3 originRot = FiguraVec3.of();
@@ -53,10 +55,9 @@ public class VanillaModelPart extends VanillaPart {
         originRot.set(-part.xRot, -part.yRot, part.zRot);
         originRot.scale(180 / Math.PI);
 
-        FiguraVec3 pivot = parentType.offset.copy();
-        pivot.subtract(part.x, part.y, part.z);
-        pivot.multiply(1, -1, -1);
-        originPos.set(pivot);
+        // Quasar MC pose-skip-1: no temporary vector (runs per part, per submit, several times a frame)
+        FiguraVec3 off = parentType.offset;
+        originPos.set(off.x - part.x, -(off.y - part.y), -(off.z - part.z));
 
         originScale.set(part.xScale, part.yScale, part.zScale);
 
@@ -84,9 +85,12 @@ public class VanillaModelPart extends VanillaPart {
     @Override
     public void preTransform(EntityModel<?> model) {
         if (!saved) return;
+        // Quasar MC pose-skip-1: nothing set on this part (the usual case) -> nothing to apply or to restore
+        if (pos == null && rot == null && offsetRot == null && scale == null && offsetScale == null) return;
 
         ModelPart part = getPart(model);
         if (part == null) return;
+        modified = true;
 
         // pos
         if (pos != null) {
@@ -119,12 +123,17 @@ public class VanillaModelPart extends VanillaPart {
             return;
 
         ModelPart part = getPart(model);
-        if (part != null)
+        if (part != null) {
             part.visible = visible;
+            modified = true;
+        }
     }
 
     @Override
     public void restore(EntityModel<?> model) {
+        // Quasar MC pose-skip-1: untouched since the save -> already in its original state
+        if (!modified) return;
+        modified = false;
         ModelPart part = getPart(model);
         if (part == null) return;
 

@@ -161,6 +161,11 @@ public class AvatarManager {
         if (((org.figuramc.figura.mixin.EntityAccessor) entity).figura$getRawId() == 0)
             return null;
 
+        // Quasar MC lookup-skip-1: no custom entity avatars at all (the usual case) -> no mob has one; this runs
+        // several times per mob per frame, and the registry key + map lookups below added up
+        if (LOADED_CEM.isEmpty() && LocalAvatarLoader.CEM_AVATARS.isEmpty())
+            return null;
+
         // get loaded
         Avatar loaded = LOADED_CEM.get(entity.getId());
         if (loaded != null)

@@ -32,6 +32,11 @@ public final class FiguraCallbackFrame {
     private static final Map<Object, Map<Object, Bucket>> BOUND = new IdentityHashMap<>();
     private static final Object NULL_STATE = new Object();
 
+    /** Quasar MC callback-skip-1: no holder has pending callbacks this frame (the usual case for every mob). */
+    public static boolean idle() {
+        return TOUCHED.isEmpty();
+    }
+
     /** Remember that this holder has pending callbacks this frame. */
     public static void touch(FiguraSubmitCallBackExtension holder) {
         TOUCHED.add(holder);
