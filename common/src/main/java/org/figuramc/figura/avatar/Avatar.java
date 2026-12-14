@@ -958,6 +958,11 @@ public class Avatar {
     // armour), so skipped walks can still hand out anchors, moved to the current pose
     private org.joml.Matrix4f quasarWalkPose;
     private final org.joml.Matrix3f quasarWalkNormal = new org.joml.Matrix3f();
+    // inverses of the walk pose, computed once per walk instead of on every skipped submit
+    private final org.joml.Matrix4f quasarWalkPoseInv = new org.joml.Matrix4f();
+    private final org.joml.Matrix3f quasarWalkNormalInv = new org.joml.Matrix3f();
+    private final org.joml.Matrix4f quasarTmp4 = new org.joml.Matrix4f();
+    private final org.joml.Matrix3f quasarTmp3 = new org.joml.Matrix3f();
     private final java.util.List<Object[]> quasarWalkPivots = new java.util.ArrayList<>(); // {ParentType, Matrix4f, Matrix3f}
     private final org.joml.Matrix4f quasarDelta = new org.joml.Matrix4f();
     private final org.joml.Matrix3f quasarDeltaN = new org.joml.Matrix3f();
@@ -980,11 +985,11 @@ public class Avatar {
             renderer.pivotCustomizations.values().forEach(Queue::clear);
             if (!quasarWalkPivots.isEmpty()) {
                 PoseStack.Pose now = stack.last();
-                quasarDelta.set(now.pose()).mul(new org.joml.Matrix4f(quasarWalkPose).invert());
-                quasarDeltaN.set(now.normal()).mul(new org.joml.Matrix3f(quasarWalkNormal).invert());
+                quasarDelta.set(now.pose()).mul(quasarWalkPoseInv);
+                quasarDeltaN.set(now.normal()).mul(quasarWalkNormalInv);
                 for (Object[] e : quasarWalkPivots) {
-                    org.joml.Matrix4f m = new org.joml.Matrix4f(quasarDelta).mul((org.joml.Matrix4f) e[1]);
-                    org.joml.Matrix3f n = new org.joml.Matrix3f(quasarDeltaN).mul((org.joml.Matrix3f) e[2]);
+                    org.joml.Matrix4f m = quasarDelta.mul((org.joml.Matrix4f) e[1], quasarTmp4);
+                    org.joml.Matrix3f n = quasarDeltaN.mul((org.joml.Matrix3f) e[2], quasarTmp3);
                     renderer.pivotCustomizations
                             .computeIfAbsent((org.figuramc.figura.model.ParentType) e[0], k -> new java.util.concurrent.ConcurrentLinkedQueue<>())
                             .add(Pair.of(FiguraMat4.of().set(m), FiguraMat3.of().set(n)));
@@ -1005,6 +1010,8 @@ public class Avatar {
         if (!extra && !org.figuramc.figura.utils.ui.UIHelper.paperdoll) {
             quasarWalkPose = new org.joml.Matrix4f(stack.last().pose());
             quasarWalkNormal.set(stack.last().normal());
+            quasarWalkPoseInv.set(quasarWalkPose).invert();
+            quasarWalkNormalInv.set(quasarWalkNormal).invert();
             quasarWalkPivots.clear();
             for (Map.Entry<org.figuramc.figura.model.ParentType, java.util.concurrent.ConcurrentLinkedQueue<Pair<FiguraMat4, FiguraMat3>>> q : renderer.pivotCustomizations.entrySet())
                 for (Pair<FiguraMat4, FiguraMat3> pr : q.getValue())
