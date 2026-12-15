@@ -230,6 +230,20 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
                 quasarCache = quasarIr.quasarRateCacheExtra;
                 quasarInterval = org.figuramc.figura.quasar.AvatarRate.extraIntervalNanos(quasarSelf, avatar.quasarDistSq);
             }
+            // Quasar MC shadow-reuse-1: the sun-shadow pass (and impostor pictures) runs after the main view has built
+            // this frame's avatars; replaying that build is the same pose seen from the sun, at no build cost (the
+            // shadow pass was rebuilding every full avatar on its own: ~3 ms of an 18 ms frame in a 30-avatar crowd).
+            // Only while the main build is current (on screen, updating): an avatar that left the view falls back to
+            // the shadow cache within 50 ms instead of freezing. Not your own avatar: its first-person build hides
+            // the head, which the shadow needs.
+            if (quasarExtraPass && !quasarMainPose && !quasarPortalPass && !quasarSelf && quasarIr != null) {
+                long quasarMainFresh = Math.max(50_000_000L,
+                        2 * org.figuramc.figura.quasar.AvatarRate.intervalNanos(false, avatar.quasarDistSq));
+                if (quasarIr.quasarRateCache.canReplay(quasarKey, quasarMainFresh)) {
+                    quasarCache = quasarIr.quasarRateCache;
+                    quasarInterval = quasarMainFresh;
+                }
+            }
             if (quasarCache != null && !org.figuramc.figura.utils.ui.UIHelper.paperdoll && avatar.loaded
                     && quasarCache.canReplay(quasarKey, quasarInterval)) {
                 long tReplay = org.figuramc.figura.quasar.FiguraTimings.start();
