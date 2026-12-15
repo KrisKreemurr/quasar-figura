@@ -402,6 +402,8 @@
     "figura.config.quasar_avatar_rate_self.5": "60/s",
     "figura.config.quasar_avatar_rate_self.6": "30/s",
     "figura.config.quasar_avatar_rate_self.7": "12/s (on twos)",
+    "figura.config.quasar_avatar_gpu": "GPU Avatars",
+    "figura.config.quasar_avatar_gpu.tooltip": "Experimental. Avatars are uploaded to the graphics card once and bent there (skinned meshes included); each update only sends part and bone positions. Much cheaper with many avatars around. Turn off if an avatar looks wrong.",
     "figura.config.quasar_avatar_gpu_reuse": "GPU Avatar Reuse",
     "figura.config.quasar_avatar_gpu_reuse.tooltip": "Between avatar updates, draw the saved avatar from a copy kept on the graphics card instead of writing every vertex again. Turn off if avatars look wrong between updates.",
     "figura.config.quasar_avatar_rate_others": "Other Avatars Update Rate",

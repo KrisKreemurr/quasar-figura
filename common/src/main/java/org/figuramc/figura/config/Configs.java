@@ -152,6 +152,9 @@ public class Configs {
     /** Quasar MC gpu-replay-1: reused avatar builds (opaque/cutout layers) drawn from a GPU copy */
     public static final ConfigType.BoolConfig
             AVATAR_GPU_REUSE = new ConfigType.BoolConfig("quasar_avatar_gpu_reuse", RENDERING, true);
+    /** Quasar MC gpu-avatar-2: avatars bent and drawn on the GPU (see GpuAvatars); in Video Settings > Figura */
+    public static final ConfigType.BoolConfig
+            AVATAR_GPU = new ConfigType.BoolConfig("quasar_avatar_gpu", RENDERING, false);
 
     // -- ACTION WHEEL -- // 
 

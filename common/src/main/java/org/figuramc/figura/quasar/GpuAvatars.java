@@ -90,14 +90,21 @@ public final class GpuAvatars {
     // ---- switch ----
     private static boolean enabled;
     private static long lastCheck;
+    private static volatile boolean recheck;
+
+    /** The setting changed: look again on the next frame instead of within 2 s. */
+    public static void settingChanged() { recheck = true; }
 
     public static boolean enabled() {
         long now = System.nanoTime();
-        if (now - lastCheck > 2_000_000_000L) {
+        if (now - lastCheck > 2_000_000_000L || recheck) {
             lastCheck = now;
+            recheck = false;
             boolean was = enabled;
             try {
-                enabled = !failed && new java.io.File(Minecraft.getInstance().gameDirectory, "figura-gpu").exists();
+                // Video Settings > Figura > GPU Avatars (the old figura-gpu file in the game folder still works too)
+                enabled = !failed && (org.figuramc.figura.config.Configs.AVATAR_GPU.value
+                        || new java.io.File(Minecraft.getInstance().gameDirectory, "figura-gpu").exists());
             } catch (Throwable t) {
                 enabled = false;
             }
@@ -361,7 +368,7 @@ public final class GpuAvatars {
                 bones += m.bonesUsed;
             }
             line = failed ? "GPU avatars: FAILED (see log), CPU path"
-                    : !enabled ? "GPU avatars: off (create an empty figura-gpu file in the game folder)"
+                    : !enabled ? "GPU avatars: off (Video Settings > Figura)"
                     : String.format(java.util.Locale.ROOT, "GPU avatars: ON, %.1f parts/frame on GPU (%.1f bent), %.1f draws/frame, %.1f replays/frame, %d avatars, %d meshes, %d parts, %d bones",
                     (double) gpuParts / f, (double) gpuSkinned / f, (double) gpuDraws / f, (double) gpuReplays / f,
                     MESHES.size(), meshes, slots, bones);
