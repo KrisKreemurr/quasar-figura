@@ -207,6 +207,10 @@ float characterCoverage(vec3 p, vec3 flatN, float ndl) {
     return c;
 }
 
+// shadow debug view (Quasium "Shadow Debug", uBody.z): red = players' shadows (own body included), green = terrain and
+// trees, blue = side turned away from the sun; white = sunlit. Set by quasarShade.
+vec3 quasarDebug = vec3(0.0);
+
 vec3 quasarShade() {
     if (uParams.x <= 0.0) return vec3(1.0);
     // the body's own smooth normal (the depth-rebuilt one is faceted); fall back to it if degenerate
@@ -226,6 +230,10 @@ vec3 quasarShade() {
     if (dot(flatN, gPos) > 0.0) flatN = -flatN; // the visible face's outward side faces the camera
     // lit-shadows-2e: looked up on every side, not only the sunward one. Faces edge-on to the sun (every crease) sat
     // between the two: only part of the back-side shade and no tree shade, a bright line on a body standing in shade
+    if (uBody.z > 0.5) {
+        quasarDebug = vec3(characterCoverage(gPos, flatN, max(ndl, 0.08)), bodyTerrainCoverage(gPos, nrm, max(ndl, 0.08)), away);
+        return vec3(1.0);
+    }
     if (cov < 1.0) cov = max(cov, characterCoverage(gPos, flatN, max(ndl, 0.08)));
     if (cov < 1.0) cov = max(cov, bodyTerrainCoverage(gPos, nrm, max(ndl, 0.08)));
     if (cov <= 0.0) return vec3(1.0);
@@ -243,6 +251,10 @@ vec4 calculateFinalColor(vec4 color) {
     #ifndef EMISSIVE
     color *= lightMapColor;
     color.rgb *= quasarShade(); // only lit (non-emissive) surfaces lose sunlight
+    if (uBody.z > 0.5) {
+        float d = max(quasarDebug.r, max(quasarDebug.g, quasarDebug.b));
+        color.rgb = mix(vec3(0.92), quasarDebug, d);
+    }
     #endif
 
     #ifdef GLINT
