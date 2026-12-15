@@ -222,8 +222,10 @@ vec3 quasarShade() {
     float cov = away;
     vec3 flatN = dot(gNrm, gNrm) > 1e-20 ? normalize(gNrm) : nrm;
     if (dot(flatN, gPos) > 0.0) flatN = -flatN; // the visible face's outward side faces the camera
-    if (cov < 1.0 && ndl > 0.0) cov = max(cov, characterCoverage(gPos, flatN, max(ndl, 0.08)));
-    if (cov < 1.0 && ndl > 0.0) cov = max(cov, bodyTerrainCoverage(gPos, nrm, max(ndl, 0.08)));
+    // lit-shadows-2e: looked up on every side, not only the sunward one. Faces edge-on to the sun (every crease) sat
+    // between the two: only part of the back-side shade and no tree shade, a bright line on a body standing in shade
+    if (cov < 1.0) cov = max(cov, characterCoverage(gPos, flatN, max(ndl, 0.08)));
+    if (cov < 1.0) cov = max(cov, bodyTerrainCoverage(gPos, nrm, max(ndl, 0.08)));
     if (cov <= 0.0) return vec3(1.0);
     // indoors / in caves the sun reaches no side at all: no shade either way (sky light fade)
     cov *= skyShadowFactor(gPos + nrm * 0.5);
