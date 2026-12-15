@@ -107,6 +107,10 @@ public final class GpuAvatars {
                         .withUniform("TerrainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("TerrainDepth2", UniformType.COMBINED_IMAGE_SAMPLER)
                         .withUniform("FarDepth", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("Inset0", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("Inset1", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("Inset2", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("Inset3", UniformType.COMBINED_IMAGE_SAMPLER)
                         .build())
                 .build());
     }
@@ -116,6 +120,30 @@ public final class GpuAvatars {
      * (uniforms, 3 block maps, player map, terrain lo, terrain hi, far, entity far, sampler), or null = unlit.
      */
     public static volatile java.util.function.Function<Object, Object[]> shadowProvider;
+    /**
+     * Set by Quasium: asked while drawing (after its shadow render drew this frame's character maps, players' sharp sun
+     * maps that follow each body): {uniforms incl. the character maps, map 0..3, sampler}, or null = terrain shade only.
+     */
+    public static volatile java.util.function.Function<Object, Object[]> insetProvider;
+    private static long insetFrameId = -1;
+    private static Object[] insetCache;
+
+    private static Object[] insetFrame() {
+        java.util.function.Function<Object, Object[]> p = insetProvider;
+        if (p == null || litFailed) return null;
+        if (insetFrameId != frameId) {
+            insetFrameId = frameId;
+            try {
+                Object[] f = p.apply(null);
+                insetCache = f != null && f.length >= 6 && f[0] instanceof GpuBufferSlice
+                        && f[5] instanceof com.mojang.renderpearl.api.textures.GpuSampler ? f : null;
+            } catch (Throwable t) {
+                insetCache = null;
+            }
+        }
+        return insetCache;
+    }
+
     /** Set when a main-view avatar was drawn lit this frame (Quasium then skips its own body-shade pass). */
     public static volatile boolean drewLit;
     private static long frameId, litFrameId = -1;
@@ -574,7 +602,13 @@ public final class GpuAvatars {
                 pass.setUniform("FiguraBones", d.bones());
                 if (lit != null) {
                     com.mojang.renderpearl.api.textures.GpuSampler smp = (com.mojang.renderpearl.api.textures.GpuSampler) lit[9];
-                    pass.setUniform("ShadowUniforms", (GpuBufferSlice) lit[0]);
+                    Object[] ins = insetFrame();
+                    pass.setUniform("ShadowUniforms", (GpuBufferSlice) (ins != null ? ins[0] : lit[0]));
+                    for (int i = 0; i < 4; i++) {
+                        Object v = ins != null ? ins[1 + i] : null;
+                        pass.setUniform("Inset" + i, (com.mojang.renderpearl.api.textures.GpuTextureView)
+                                (v instanceof com.mojang.renderpearl.api.textures.GpuTextureView ? v : lit[5]), smp);
+                    }
                     pass.setUniform("BlockSolid", (GpuBufferSlice) lit[1]);
                     pass.setUniform("BlockLeaves", (GpuBufferSlice) lit[2]);
                     pass.setUniform("BlockSkyHi", (GpuBufferSlice) lit[3]);
