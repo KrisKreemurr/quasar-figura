@@ -173,6 +173,7 @@ float bodyTerrainCoverage(vec3 p, vec3 nrm, float ndl) {
 // replayed build is moved by the transform alone, so its vertex positions are those of the frame it was built in)
 vec3 gPos, gNrm;
 
+// 3x3 PCF one map pixel apart: one stray texel at a crease can't draw a line on its own
 float insetLookup(sampler2D map, mat4 viewProj, vec3 pos, float ref0) {
     vec4 sc = viewProj * vec4(pos, 1.0);
     vec3 sn = sc.xyz / sc.w;
@@ -181,20 +182,22 @@ float insetLookup(sampler2D map, mat4 viewProj, vec3 pos, float ref0) {
     float ref = sn.z + ref0;
     float t = uInsetParams.y;
     float hits = 0.0;
-    for (int i = 0; i < 4; i++) {
-        vec2 o = vec2((i & 1) == 0 ? -0.5 : 0.5, (i & 2) == 0 ? -0.5 : 0.5) * t;
-        hits += textureLod(map, uv + o, 0.0).r > ref ? 1.0 : 0.0;
-    }
-    return hits * 0.25;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+            hits += textureLod(map, uv + vec2(x, y) * t, 0.0).r > ref ? 1.0 : 0.0;
+    return hits / 9.0;
 }
 
-// players' shadows on a body, its own included (an arm on the chest, hair on the back): Quasium's characterCoverage
-float characterCoverage(vec3 p, vec3 nrm, float ndl) {
+// players' shadows on a body, its own included (an arm on the chest, hair on the back): Quasium's characterCoverage.
+// lit-shadows-2d: pushed off along the FLAT face direction (a smooth normal points between the faces at a fold, where
+// the push fell short and the neighbouring face shadowed a 1-pixel line along every crease), with more slope bias
+float characterCoverage(vec3 p, vec3 flatN, float ndl) {
     int n = int(uInsetParams.x + 0.5);
     if (n <= 0) return 0.0;
-    float tanA = clamp(sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.05), 0.0, 4.0);
-    vec3 q = p + nrm * uInsetParams.w * (1.0 + tanA);
-    float bias = (0.008 + 0.012 * tanA) * uInsetParams.z;
+    float fdl = max(dot(flatN, uSun.xyz), 0.05);
+    float tanA = clamp(sqrt(max(0.0, 1.0 - fdl * fdl)) / fdl, 0.0, 4.0);
+    vec3 q = p + flatN * uInsetParams.w * (1.5 + tanA);
+    float bias = (0.015 + 0.02 * tanA) * uInsetParams.z;
     float c = insetLookup(Inset0, uInsetViewProj[0], q, bias);
     if (n > 1) c = max(c, insetLookup(Inset1, uInsetViewProj[1], q, bias));
     if (n > 2) c = max(c, insetLookup(Inset2, uInsetViewProj[2], q, bias));
@@ -217,7 +220,9 @@ vec3 quasarShade() {
     // from two fixed directions, not the sun, so it never darkened a back turned to the sun); soft at the terminator
     float away = 1.0 - smoothstep(-0.10, 0.15, ndl);
     float cov = away;
-    if (cov < 1.0 && ndl > 0.0) cov = max(cov, characterCoverage(gPos, nrm, max(ndl, 0.08)));
+    vec3 flatN = dot(gNrm, gNrm) > 1e-20 ? normalize(gNrm) : nrm;
+    if (dot(flatN, gPos) > 0.0) flatN = -flatN; // the visible face's outward side faces the camera
+    if (cov < 1.0 && ndl > 0.0) cov = max(cov, characterCoverage(gPos, flatN, max(ndl, 0.08)));
     if (cov < 1.0 && ndl > 0.0) cov = max(cov, bodyTerrainCoverage(gPos, nrm, max(ndl, 0.08)));
     if (cov <= 0.0) return vec3(1.0);
     // indoors / in caves the sun reaches no side at all: no shade either way (sky light fade)
