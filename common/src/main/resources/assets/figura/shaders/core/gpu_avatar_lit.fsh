@@ -169,13 +169,23 @@ float bodyTerrainCoverage(vec3 p, vec3 nrm, float ndl) {
 vec3 gPos, gNrm;
 
 vec3 quasarShade() {
-    if (uParams.x <= 0.0 || dot(gNrm, gNrm) < 1e-20) return vec3(1.0);
-    vec3 nrm = normalize(gNrm);
-    if (dot(nrm, gPos) > 0.0) nrm = -nrm; // face the camera
+    if (uParams.x <= 0.0) return vec3(1.0);
+    // the body's own smooth normal (the depth-rebuilt one is faceted); fall back to it if degenerate
+    vec3 nrm = quasiumNormal;
+    if (dot(nrm, nrm) < 1e-12) {
+        if (dot(gNrm, gNrm) < 1e-20) return vec3(1.0);
+        nrm = gNrm;
+        if (dot(nrm, gPos) > 0.0) nrm = -nrm;
+    }
+    nrm = normalize(nrm);
     float ndl = dot(nrm, uSun.xyz);
-    if (ndl < 0.08) return vec3(1.0); // turned away from the sun: the model's own shading darkens it
-    float cov = bodyTerrainCoverage(gPos, nrm, ndl);
+    // lit-shadows-2b: the side turned away from the sun is in the body's own shadow (vanilla's entity lighting comes
+    // from two fixed directions, not the sun, so it never darkened a back turned to the sun); soft at the terminator
+    float away = 1.0 - smoothstep(-0.10, 0.15, ndl);
+    float cov = away;
+    if (cov < 1.0 && ndl > 0.0) cov = max(cov, bodyTerrainCoverage(gPos, nrm, max(ndl, 0.08)));
     if (cov <= 0.0) return vec3(1.0);
+    // indoors / in caves the sun reaches no side at all: no shade either way (sky light fade)
     cov *= skyShadowFactor(gPos + nrm * 0.5);
     vec3 shade = 1.0 - uParams.x * cov * (1.0 - uShadowTint.rgb);
     return max(shade, vec3(quasarSunFloor));
