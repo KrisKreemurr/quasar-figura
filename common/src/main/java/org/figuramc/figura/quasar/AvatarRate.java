@@ -156,6 +156,9 @@ public final class AvatarRate {
 
     public static boolean recording() { return current != null; }
 
+    /** gpu-avatar-2: the cache recording the avatar build in progress (null = this draw isn't recorded). */
+    public static Cache recordingCache() { return recording; }
+
     /** The batch being written is drawn from its GPU copy at the end of the build: skip the vertex buffer. */
     public static boolean directBatch() { return current != null && current.direct; }
 
@@ -184,10 +187,20 @@ public final class AvatarRate {
         private int key = -1;
         private long time;
         private boolean valid;
+        /// gpu-avatar-2: the GPU-drawn parts of this build (their own table copy), drawn again on replay
+        private GpuAvatars.Snapshot gpu;
+
+        /** Called by GpuAvatars at the end of a recorded build that drew parts on the GPU. */
+        public void setGpu(GpuAvatars.Snapshot s) {
+            if (gpu != null && gpu != s) gpu.close();
+            gpu = s;
+        }
 
         /** Whether this draw can reuse the recording instead of building the avatar. */
         public boolean canReplay(int key, long interval) {
             if (!valid || key != this.key) return false;
+            // a build with GPU-drawn parts can only be replayed where those draws can go (and while its meshes exist)
+            if (gpu != null && !GpuAvatars.canReplay(gpu)) return false;
             return interval > 0 && System.nanoTime() - time < interval;
         }
 
@@ -202,6 +215,7 @@ public final class AvatarRate {
             recording = this;
             current = null;
             builds++;
+            if (gpu != null) { gpu.close(); gpu = null; } // this build records its own (if it draws GPU parts)
         }
 
         public void end() {
@@ -268,6 +282,11 @@ public final class AvatarRate {
             Matrix3f n = deltaN;
             boolean gpu = gpuReuseOn();
             GpuBufferSlice transforms = null;
+            // gpu-avatar-2: parts drawn on the GPU in this build are drawn again from its table, moved the same way
+            if (this.gpu != null) {
+                transforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy().mul(m));
+                GpuAvatars.replay(this.gpu, transforms);
+            }
             for (int pass = 0; pass < 2; pass++) {
                 boolean primary = pass == 0;
                 for (int bi = 0; bi < used; bi++) {

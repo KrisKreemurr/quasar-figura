@@ -111,20 +111,30 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     public boolean pushVerticesImmediate(ImmediateFiguraRenderer avatarRenderer, int[] remainingComplexity) {
         // Quasar MC: skinned meshes are bent by their armature's bones every frame
         Map<Integer, List<Vertex>> verts = vertices;
-        if (skin != null) {
+        // Quasar MC gpu-skin-1: on the GPU path a skinned mesh goes over unbent and the vertex shader bends it
+        // (a layer that can't go to the GPU bends it on the CPU after all, see ImmediateFiguraRenderer.quasarCpuVertices)
+        boolean gpuSkin = skin != null && avatarRenderer.quasarGpuPass() && org.figuramc.figura.quasar.GpuAvatars.canSkin(skin);
+        if (skin != null && !gpuSkin) {
             long qs = org.figuramc.figura.quasar.FiguraTimings.start();
             verts = skin.deform(vertices);
             org.figuramc.figura.quasar.FiguraTimings.stopModel(org.figuramc.figura.quasar.FiguraTimings.ModelPart.SKINNING, qs);
         }
-        for (int i = 0; i < facesByTexture.size(); i++) {
-            if (remainingComplexity[0] <= 0)
-                return false;
-            remainingComplexity[0] -= facesByTexture.get(i);
-            // Quasar MC: GPU avatars need to know which part/texture this is (skinned meshes stay on the CPU path)
-            avatarRenderer.quasarGpuPart = skin == null ? this : null;
-            avatarRenderer.quasarGpuTexture = i;
-            avatarRenderer.pushFaces(facesByTexture.get(i) + Math.min(remainingComplexity[0], 0), remainingComplexity, textures.get(i), verts.get(i));
-            avatarRenderer.quasarGpuPart = null;
+        try {
+            for (int i = 0; i < facesByTexture.size(); i++) {
+                if (remainingComplexity[0] <= 0)
+                    return false;
+                remainingComplexity[0] -= facesByTexture.get(i);
+                // Quasar MC: GPU avatars need to know which part/texture this is
+                avatarRenderer.quasarGpuPart = skin == null || gpuSkin ? this : null;
+                avatarRenderer.quasarGpuTexture = i;
+                avatarRenderer.quasarGpuSkin = gpuSkin ? skin : null;
+                avatarRenderer.quasarGpuSkinSource = gpuSkin ? vertices : null;
+                avatarRenderer.pushFaces(facesByTexture.get(i) + Math.min(remainingComplexity[0], 0), remainingComplexity, textures.get(i), verts.get(i));
+                avatarRenderer.quasarGpuPart = null;
+            }
+        } finally {
+            avatarRenderer.quasarGpuSkin = null;
+            avatarRenderer.quasarGpuSkinSource = null;
         }
         return true;
     }

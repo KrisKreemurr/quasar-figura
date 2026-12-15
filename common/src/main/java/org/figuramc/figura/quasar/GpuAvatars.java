@@ -12,7 +12,6 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
@@ -21,6 +20,7 @@ import org.figuramc.figura.avatar.Avatar;
 import org.figuramc.figura.math.matrix.FiguraMat3;
 import org.figuramc.figura.math.matrix.FiguraMat4;
 import org.figuramc.figura.model.FiguraModelPart;
+import org.figuramc.figura.model.SkinnedMesh;
 import org.figuramc.figura.model.rendering.Vertex;
 import org.lwjgl.system.MemoryUtil;
 
@@ -34,26 +34,42 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Quasar MC: Figura avatars drawn from meshes kept on the GPU (spike, stage 1 of claude/figura-gpu-avatars.md).
+ * Quasar MC: Figura avatars drawn from meshes kept on the GPU (claude/figura-gpu-avatars.md, stages 1-3).
  *
- * <p>Each avatar's eligible parts (plain cutout texture, not skinned, drawn in full) are uploaded once, in each part's
- * own space, grouped by render type. Every draw only uploads a small table: per part its matrix, color, light,
- * overlay and UV transform; parts not drawn this time get an all-zero matrix and vanish in the vertex shader.
- * Anything else keeps Figura's normal CPU path. Switched on by an empty file {@code figura-gpu} in the game folder.</p>
+ * <p>Each avatar's eligible parts are uploaded once, in each part's own space (skinned meshes in their armature's
+ * rest space, with up to 4 bone indices and weights per vertex), grouped by render type. A build then only fills a
+ * table: per part its matrix, color, light, overlay and UV transform, and per bone its skin matrix (and dual
+ * quaternion). Parts not drawn this time get an all-zero matrix and vanish in the vertex shader; bending happens in
+ * the vertex shader too, so the CPU never touches a vertex. Anything else keeps Figura's normal CPU path.</p>
+ *
+ * <p>gpu-avatar-2: a build recorded for reuse (AvatarRate) keeps its table in a GPU buffer of its own
+ * ({@link Snapshot}); replays and the extra passes of the frame (sun shadow, impostor pictures) draw the same meshes
+ * and table again, moved by one matrix. Switched on by an empty file {@code figura-gpu} in the game folder.</p>
  */
 public final class GpuAvatars {
     private GpuAvatars() {}
 
     public static final int MAX_PARTS = 504;
     private static final int PART_BYTES = 128;
+    public static final int MAX_BONES = 256;
+    private static final int BONE_BYTES = 112;
+    private static final int PARTS_SIZE = MAX_PARTS * PART_BYTES;        // 64512, a multiple of 256
+    private static final int BONES_OFFSET = PARTS_SIZE;
+    private static final int BONES_SIZE = MAX_BONES * BONE_BYTES;        // 28672
+    private static final int TABLE_SIZE = BONES_OFFSET + BONES_SIZE;
 
     private static final VertexFormat FORMAT = VertexFormat.builder(0)
             .addAttribute("Position", GpuFormat.RGB32_FLOAT)
             .addAttribute("UV0", GpuFormat.RG32_FLOAT)
             .addAttribute("Normal", GpuFormat.RGB32_FLOAT)
             .addAttribute("PartIndex", GpuFormat.R32_SINT)
+            .addAttribute("BoneIndex", GpuFormat.RGBA16_SINT)
+            .addAttribute("BoneWeight", GpuFormat.RGBA32_FLOAT)
             .build();
     private static final int STRIDE = FORMAT.getVertexSize();
+
+    /** Vertex shader of every GPU avatar pipeline (Quasium's player-data modifier keys on it). */
+    public static final Identifier VERTEX_SHADER = Identifier.parse("figura:core/gpu_avatar");
 
     /// GPU variant of each vanilla pipeline a drawn render type uses (cutout, translucent, ...), same state/defines
     private static final Map<RenderPipeline, RenderPipeline> PIPELINES = new IdentityHashMap<>();
@@ -62,9 +78,12 @@ public final class GpuAvatars {
     private static RenderPipeline gpuPipeline(RenderPipeline base) {
         return PIPELINES.computeIfAbsent(base, b -> b.toBuilder()
                 .withLocation(Identifier.parse("figura:pipeline/gpu_avatar_" + b.getLocation().getPath().replace('/', '_')))
-                .withVertexShader(Identifier.parse("figura:core/gpu_avatar"))
+                .withVertexShader(VERTEX_SHADER)
                 .withVertexBinding(0, FORMAT)
-                .withBindGroupLayout(BindGroupLayout.builder().withUniform("FiguraParts", UniformType.UNIFORM_BUFFER).build())
+                .withBindGroupLayout(BindGroupLayout.builder()
+                        .withUniform("FiguraParts", UniformType.UNIFORM_BUFFER)
+                        .withUniform("FiguraBones", UniformType.UNIFORM_BUFFER)
+                        .build())
                 .build());
     }
 
@@ -88,7 +107,9 @@ public final class GpuAvatars {
     }
 
     // ---- draws collected while the feature renderer builds a group, executed in its render pass ----
-    public record Draw(GpuBuffer vertices, int vertexCount, GpuBufferSlice parts, PreparedRenderType renderType) {}
+    /** {@code transforms} null = the render type's own (this frame's build); else a replay's moved transform. */
+    public record Draw(GpuBuffer vertices, int vertexCount, GpuBufferSlice parts, GpuBufferSlice bones,
+                       PreparedRenderType renderType, GpuBufferSlice transforms) {}
 
     /** Set by FiguraFeatureRenderer around building a group; null = not inside the feature pass (GUI etc.): CPU path. */
     public static List<Draw> currentDraws;
@@ -114,13 +135,25 @@ public final class GpuAvatars {
     private static final class Mesh {
         final Map<Segment, Integer> slots = new LinkedHashMap<>();
         final Map<Segment, List<Vertex>> vertices = new java.util.HashMap<>();
+        final Map<Segment, SkinnedMesh> skins = new java.util.HashMap<>();
         final Map<RenderType, Group> groups = new IdentityHashMap<>();
+        /// first bone slot of each armature in the bone table
+        final Map<Object, Integer> armatureBase = new IdentityHashMap<>();
+        /// pass in which an armature's bones were last written to the table
+        final Map<Object, Long> armatureWritten = new IdentityHashMap<>();
+        int bonesUsed;
+        long pass;
+        /// bumped whenever the vertex buffers are replaced: snapshots of older meshes can't be drawn
+        int version;
         boolean dirty;
         boolean full;
-        ByteBuffer table = MemoryUtil.memCalloc(MAX_PARTS * PART_BYTES).order(ByteOrder.nativeOrder());
+        ByteBuffer table = MemoryUtil.memCalloc(TABLE_SIZE).order(ByteOrder.nativeOrder());
         int used; // parts written this draw
+        final double[] dq = new double[11];
+        final FiguraMat4 scratch = FiguraMat4.of();
 
         void close() {
+            version = -1;
             for (Group g : groups.values())
                 if (g.buffer != null) g.buffer.close();
             groups.clear();
@@ -134,28 +167,60 @@ public final class GpuAvatars {
     /** Forget an avatar's GPU meshes (avatar unloaded or reloaded). */
     public static void forget(Avatar avatar) {
         Mesh m = MESHES.remove(avatar);
-        if (m != null) RenderSystem.queueFencedTask(m::close);
+        if (m != null) {
+            m.version = -1; // snapshots of it stop replaying right away
+            RenderSystem.queueFencedTask(m::close);
+        }
     }
 
     /** Start of one avatar draw. */
     public static void beginPass(Avatar avatar) {
         Mesh m = MESHES.get(avatar);
         if (m == null || m.table == null) return;
-        // every part hidden until drawn (all-zero matrix)
-        MemoryUtil.memSet(MemoryUtil.memAddress(m.table), 0, (long) MAX_PARTS * PART_BYTES);
+        // every part hidden until drawn (all-zero matrix); bones are only read through drawn parts
+        MemoryUtil.memSet(MemoryUtil.memAddress(m.table), 0, PARTS_SIZE);
         m.used = 0;
+        m.pass++;
+    }
+
+    /** Whether this skinned mesh can be drawn on the GPU (the caller then skips bending it on the CPU). */
+    public static boolean canSkin(SkinnedMesh skin) {
+        return !failed && skin != null && skin.gpuReady();
     }
 
     /**
      * Draws one part's texture from the GPU mesh instead of the CPU path. Returns false if it can't (the caller then
-     * pushes the vertices as usual).
+     * pushes the vertices as usual). For a skinned mesh, {@code vertices} are its unbent (rest pose) vertices.
      */
     public static boolean push(Avatar avatar, FiguraModelPart part, int texture, RenderType renderType, List<Vertex> vertices,
                                FiguraMat4 pm, FiguraMat3 um, double uScale, double vScale,
-                               float r, float g, float b, float a, int light, int overlay) {
+                               float r, float g, float b, float a, int light, int overlay, SkinnedMesh skin) {
         if (failed || part == null || texture < 0 || vertices == null || vertices.isEmpty()) return false;
         Mesh m = MESHES.computeIfAbsent(avatar, k -> new Mesh());
         if (m.table == null) return false;
+
+        int mode = 0;
+        int base = 0;
+        if (skin != null) {
+            if (!skin.gpuReady()) return false;
+            Object arm = skin.gpuArmature();
+            Integer ab = m.armatureBase.get(arm);
+            if (ab == null) {
+                int count = skin.gpuBoneCount();
+                if (m.bonesUsed + count > MAX_BONES) return false; // CPU path for meshes past the bone table
+                ab = m.bonesUsed;
+                m.armatureBase.put(arm, ab);
+                m.bonesUsed += count;
+            }
+            base = ab;
+            Long written = m.armatureWritten.get(arm);
+            if (written == null || written != m.pass) {
+                writeBones(m, skin, base);
+                m.armatureWritten.put(arm, m.pass);
+            }
+            mode = skin.gpuDualQuat() ? 2 : 1;
+        }
+
         Segment seg = new Segment(part, texture, renderType);
         Integer slot = m.slots.get(seg);
         if (slot == null) {
@@ -166,6 +231,7 @@ public final class GpuAvatars {
             slot = m.slots.size();
             m.slots.put(seg, slot);
             m.vertices.put(seg, vertices);
+            if (skin != null) m.skins.put(seg, skin);
             m.groups.computeIfAbsent(renderType, Group::new).segments.add(seg);
             m.dirty = true;
         } else if (m.vertices.get(seg) != vertices) {
@@ -173,28 +239,110 @@ public final class GpuAvatars {
             m.dirty = true;
         }
 
+        // a mesh away from its armature's origin: vertices were uploaded in armature space, move them back here
+        FiguraMat4 pose = pm;
+        if (skin != null && !skin.gpuAtOrigin()) {
+            pose = m.scratch.set(pm);
+            pose.rightMultiply(skin.gpuMeshRestInverse());
+        }
+
         ByteBuffer t = m.table;
         int o = slot * PART_BYTES;
-        // mat4, column major (std140)
-        t.putFloat(o, (float) pm.v11); t.putFloat(o + 4, (float) pm.v21); t.putFloat(o + 8, (float) pm.v31); t.putFloat(o + 12, (float) pm.v41);
-        t.putFloat(o + 16, (float) pm.v12); t.putFloat(o + 20, (float) pm.v22); t.putFloat(o + 24, (float) pm.v32); t.putFloat(o + 28, (float) pm.v42);
-        t.putFloat(o + 32, (float) pm.v13); t.putFloat(o + 36, (float) pm.v23); t.putFloat(o + 40, (float) pm.v33); t.putFloat(o + 44, (float) pm.v43);
-        t.putFloat(o + 48, (float) pm.v14); t.putFloat(o + 52, (float) pm.v24); t.putFloat(o + 56, (float) pm.v34); t.putFloat(o + 60, (float) pm.v44);
+        putMat4(t, o, pose);
         // color
         t.putFloat(o + 64, r); t.putFloat(o + 68, g); t.putFloat(o + 72, b); t.putFloat(o + 76, a);
         // light (block, sky) and overlay (u, v)
         t.putInt(o + 80, light & 0xFFFF); t.putInt(o + 84, (light >>> 16) & 0xFFFF);
         t.putInt(o + 88, overlay & 0xFFFF); t.putInt(o + 92, (overlay >>> 16) & 0xFFFF);
-        // UV rows: u' = um11*u*uScale + um12*v*vScale + um13
-        t.putFloat(o + 96, (float) (um.v11 * uScale)); t.putFloat(o + 100, (float) (um.v12 * vScale)); t.putFloat(o + 104, (float) um.v13); t.putFloat(o + 108, 0f);
+        // UV rows: u' = um11*u*uScale + um12*v*vScale + um13; .w of the first row = skinning mode (0 rigid, 1 linear, 2 dual quaternion)
+        t.putFloat(o + 96, (float) (um.v11 * uScale)); t.putFloat(o + 100, (float) (um.v12 * vScale)); t.putFloat(o + 104, (float) um.v13); t.putFloat(o + 108, mode);
         t.putFloat(o + 112, (float) (um.v21 * uScale)); t.putFloat(o + 116, (float) (um.v22 * vScale)); t.putFloat(o + 120, (float) um.v23); t.putFloat(o + 124, 0f);
         m.used++;
         gpuParts++;
+        if (skin != null) gpuSkinned++;
         return true;
     }
 
+    /// mat4, column major (std140)
+    private static void putMat4(ByteBuffer t, int o, FiguraMat4 pm) {
+        t.putFloat(o, (float) pm.v11); t.putFloat(o + 4, (float) pm.v21); t.putFloat(o + 8, (float) pm.v31); t.putFloat(o + 12, (float) pm.v41);
+        t.putFloat(o + 16, (float) pm.v12); t.putFloat(o + 20, (float) pm.v22); t.putFloat(o + 24, (float) pm.v32); t.putFloat(o + 28, (float) pm.v42);
+        t.putFloat(o + 32, (float) pm.v13); t.putFloat(o + 36, (float) pm.v23); t.putFloat(o + 40, (float) pm.v33); t.putFloat(o + 44, (float) pm.v43);
+        t.putFloat(o + 48, (float) pm.v14); t.putFloat(o + 52, (float) pm.v24); t.putFloat(o + 56, (float) pm.v34); t.putFloat(o + 60, (float) pm.v44);
+    }
+
+    /// the armature's skin matrices of this draw (armature space), and each as rotation+translation dual quaternion + scale
+    private static void writeBones(Mesh m, SkinnedMesh skin, int base) {
+        FiguraMat4[] bones = skin.gpuBoneSkins();
+        int count = skin.gpuBoneCount();
+        ByteBuffer t = m.table;
+        for (int b = 0; b < count && b < bones.length; b++) {
+            int o = BONES_OFFSET + (base + b) * BONE_BYTES;
+            FiguraMat4 s = bones[b];
+            putMat4(t, o, s);
+            // dual quaternion (+ scale) per bone, for "Preserve Volume" meshes (cheap: per bone, not per vertex)
+            SkinnedMesh.toDualQuaternion(s, m.dq, 0);
+            double[] q = m.dq;
+            t.putFloat(o + 64, (float) q[0]); t.putFloat(o + 68, (float) q[1]); t.putFloat(o + 72, (float) q[2]); t.putFloat(o + 76, (float) q[3]);
+            t.putFloat(o + 80, (float) q[4]); t.putFloat(o + 84, (float) q[5]); t.putFloat(o + 88, (float) q[6]); t.putFloat(o + 92, (float) q[7]);
+            t.putFloat(o + 96, (float) q[8]); t.putFloat(o + 100, (float) q[9]); t.putFloat(o + 104, (float) q[10]); t.putFloat(o + 108, 0f);
+        }
+    }
+
+    // ---- recorded builds (gpu-avatar-2) ----
+
+    private record GroupRef(GpuBuffer buffer, int vertexCount, RenderType renderType) {}
+
+    /** The GPU half of a recorded build: its own copy of the table, and the meshes it was drawn from. */
+    public static final class Snapshot {
+        private final Mesh mesh;
+        private final int version;
+        private final GpuBuffer table;
+        private final GpuBufferSlice parts, bones;
+        private final List<GroupRef> groups;
+        private boolean closed;
+
+        private Snapshot(Mesh mesh, int version, GpuBuffer table, GpuBufferSlice parts, GpuBufferSlice bones, List<GroupRef> groups) {
+            this.mesh = mesh;
+            this.version = version;
+            this.table = table;
+            this.parts = parts;
+            this.bones = bones;
+            this.groups = groups;
+        }
+
+        /** Frees the table copy once the GPU is done with the frames that drew it. */
+        public void close() {
+            if (closed) return;
+            closed = true;
+            GpuBuffer b = table;
+            RenderSystem.queueFencedTask(b::close);
+        }
+    }
+
+    /** Whether a recorded build's GPU half can be drawn again here (meshes unchanged, inside the feature pass). */
+    public static boolean canReplay(Snapshot s) {
+        return s != null && !s.closed && !failed && currentDraws != null && s.mesh.version == s.version && s.mesh.table != null;
+    }
+
+    /** Queues a recorded build's GPU draws again, moved by {@code transforms} (modelview × pose delta). */
+    public static void replay(Snapshot s, GpuBufferSlice transforms) {
+        List<Draw> out = currentDraws;
+        if (!canReplay(s) || out == null) return;
+        try {
+            for (GroupRef g : s.groups) {
+                RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(g.vertexCount / 4 * 6);
+                out.add(new Draw(g.buffer, g.vertexCount, s.parts, s.bones, g.renderType.prepare(), transforms));
+                gpuDraws++;
+            }
+            gpuReplays++;
+        } catch (Throwable t) {
+            fail("replaying a GPU avatar draw", t);
+        }
+    }
+
     // ---- F3 ----
-    private static long gpuParts, gpuDraws, statFrames, statStart;
+    private static long gpuParts, gpuSkinned, gpuDraws, gpuReplays, statFrames, statStart;
     private static String line = "GPU avatars: off";
 
     /** Once per frame (FiguraTimings.endFrame). */
@@ -206,37 +354,55 @@ public final class GpuAvatars {
         long now = System.nanoTime();
         if (now - statStart > 2_000_000_000L) {
             long f = Math.max(1, statFrames);
-            int meshes = 0, slots = 0;
+            int meshes = 0, slots = 0, bones = 0;
             for (Mesh m : MESHES.values()) {
                 meshes += m.groups.size();
                 slots += m.slots.size();
+                bones += m.bonesUsed;
             }
             line = failed ? "GPU avatars: FAILED (see log), CPU path"
                     : !enabled ? "GPU avatars: off (create an empty figura-gpu file in the game folder)"
-                    : String.format(java.util.Locale.ROOT, "GPU avatars: ON, %.1f parts/frame on GPU, %.1f draws/frame, %d avatars, %d meshes, %d part slots",
-                    (double) gpuParts / f, (double) gpuDraws / f, MESHES.size(), meshes, slots);
-            gpuParts = gpuDraws = statFrames = 0;
+                    : String.format(java.util.Locale.ROOT, "GPU avatars: ON, %.1f parts/frame on GPU (%.1f bent), %.1f draws/frame, %.1f replays/frame, %d avatars, %d meshes, %d parts, %d bones",
+                    (double) gpuParts / f, (double) gpuSkinned / f, (double) gpuDraws / f, (double) gpuReplays / f,
+                    MESHES.size(), meshes, slots, bones);
+            gpuParts = gpuSkinned = gpuDraws = gpuReplays = statFrames = 0;
             statStart = now;
         }
         return line;
     }
 
-    /** End of one avatar draw: upload new meshes if needed, the part table, and queue the GPU draws. */
+    /** End of one avatar draw: upload new meshes if needed, the table, and queue the GPU draws. */
     public static void endPass(Avatar avatar) {
         List<Draw> out = currentDraws;
         Mesh m = MESHES.get(avatar);
         if (out == null || m == null || m.table == null || m.used == 0) return;
         try {
             if (m.dirty) rebuild(m);
-            CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-            GpuBufferSlice parts = encoder.transientMemory().uploadGpu(m.table, 256, GpuBuffer.USAGE_UNIFORM);
+            AvatarRate.Cache cache = AvatarRate.recordingCache();
+            GpuBufferSlice parts, bones;
+            GpuBuffer own = null;
+            if (cache != null) {
+                // a recorded build: its table must outlive this frame (replays draw it again later)
+                m.table.position(0).limit(TABLE_SIZE);
+                own = RenderSystem.getDevice().createBuffer(() -> "Figura GPU avatar table", GpuBuffer.USAGE_UNIFORM, m.table);
+                m.table.clear();
+                parts = own.slice(0, PARTS_SIZE);
+                bones = own.slice(BONES_OFFSET, BONES_SIZE);
+            } else {
+                CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+                parts = encoder.transientMemory().uploadGpu(MemoryUtil.memSlice(m.table, 0, PARTS_SIZE), 256, GpuBuffer.USAGE_UNIFORM);
+                bones = encoder.transientMemory().uploadGpu(MemoryUtil.memSlice(m.table, BONES_OFFSET, BONES_SIZE), 256, GpuBuffer.USAGE_UNIFORM);
+            }
+            List<GroupRef> refs = new ArrayList<>();
             for (Group g : m.groups.values()) {
                 if (g.buffer == null || g.vertexCount == 0) continue;
                 // index storage must exist before the render pass opens
                 RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(g.vertexCount / 4 * 6);
-                out.add(new Draw(g.buffer, g.vertexCount, parts, g.renderType.prepare()));
+                out.add(new Draw(g.buffer, g.vertexCount, parts, bones, g.renderType.prepare(), null));
+                refs.add(new GroupRef(g.buffer, g.vertexCount, g.renderType));
                 gpuDraws++;
             }
+            if (cache != null) cache.setGpu(new Snapshot(m, m.version, own, parts, bones, refs));
         } catch (Throwable t) {
             fail("preparing a GPU avatar draw", t);
         }
@@ -244,6 +410,7 @@ public final class GpuAvatars {
 
     private static void rebuild(Mesh m) {
         m.dirty = false;
+        m.version++;
         for (Group g : m.groups.values()) {
             int verts = 0;
             for (Segment s : g.segments) verts += m.vertices.get(s).size();
@@ -258,11 +425,58 @@ public final class GpuAvatars {
             try {
                 for (Segment s : g.segments) {
                     int slot = m.slots.get(s);
+                    SkinnedMesh skin = m.skins.get(s);
+                    if (skin == null) {
+                        for (Vertex v : m.vertices.get(s)) {
+                            data.putFloat(v.x).putFloat(v.y).putFloat(v.z);
+                            data.putFloat(v.u).putFloat(v.v);
+                            data.putFloat(v.nx).putFloat(v.ny).putFloat(v.nz);
+                            data.putInt(slot);
+                            data.putShort((short) 0).putShort((short) 0).putShort((short) 0).putShort((short) 0);
+                            data.putFloat(0f).putFloat(0f).putFloat(0f).putFloat(0f);
+                        }
+                        continue;
+                    }
+                    int base = m.armatureBase.getOrDefault(skin.gpuArmature(), 0);
+                    boolean origin = skin.gpuAtOrigin();
+                    FiguraMat4 rest = skin.gpuMeshRest();
+                    int sources = skin.gpuSourceCount();
                     for (Vertex v : m.vertices.get(s)) {
-                        data.putFloat(v.x).putFloat(v.y).putFloat(v.z);
+                        // armature space: the bones' skin matrices apply there
+                        double x = v.x, y = v.y, z = v.z, nx = v.nx, ny = v.ny, nz = v.nz;
+                        if (!origin) {
+                            double px = rest.v11 * x + rest.v12 * y + rest.v13 * z + rest.v14;
+                            double py = rest.v21 * x + rest.v22 * y + rest.v23 * z + rest.v24;
+                            double pz = rest.v31 * x + rest.v32 * y + rest.v33 * z + rest.v34;
+                            double qx = rest.v11 * nx + rest.v12 * ny + rest.v13 * nz;
+                            double qy = rest.v21 * nx + rest.v22 * ny + rest.v23 * nz;
+                            double qz = rest.v31 * nx + rest.v32 * ny + rest.v33 * nz;
+                            x = px; y = py; z = pz; nx = qx; ny = qy; nz = qz;
+                        }
+                        data.putFloat((float) x).putFloat((float) y).putFloat((float) z);
                         data.putFloat(v.u).putFloat(v.v);
-                        data.putFloat(v.nx).putFloat(v.ny).putFloat(v.nz);
+                        data.putFloat((float) nx).putFloat((float) ny).putFloat((float) nz);
                         data.putInt(slot);
+                        // influences: bones missing from the export get no weight, the rest renormalized (as on the CPU)
+                        int src = v.sourceIndex;
+                        short[] idx = new short[4];
+                        float[] w = new float[4];
+                        float total = 0f;
+                        if (src >= 0 && src < sources) {
+                            int n = 0; // used influences first: the shader's dual quaternion blend aligns to the first
+                            for (int k = 0; k < 4; k++) {
+                                int bi = skin.gpuBone(src, k);
+                                float wk = skin.gpuWeight(src, k);
+                                if (wk <= 0f || !skin.gpuBoneValid(bi)) continue;
+                                idx[n] = (short) (base + bi);
+                                w[n] = wk;
+                                n++;
+                                total += wk;
+                            }
+                        }
+                        if (total > 0f) for (int k = 0; k < 4; k++) w[k] /= total;
+                        data.putShort(idx[0]).putShort(idx[1]).putShort(idx[2]).putShort(idx[3]);
+                        data.putFloat(w[0]).putFloat(w[1]).putFloat(w[2]).putFloat(w[3]);
                     }
                 }
                 data.flip();
@@ -280,14 +494,17 @@ public final class GpuAvatars {
         try {
             RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
             for (Draw d : draws) {
+                RenderPipeline base = d.renderType().pipelineProvider().apply(null);
+                if (base == null) continue;
                 int indices = d.vertexCount() / 4 * 6;
                 pass.pushDebugGroup(() -> "Figura GPU avatar");
-                pass.setPipeline(RenderSystem.getCompiledPipeline(gpuPipeline(d.renderType().pipelineProvider().apply(null)), pass.activeSubpass()));
+                pass.setPipeline(RenderSystem.getCompiledPipeline(gpuPipeline(base), pass.activeSubpass()));
                 RenderSystem.bindDefaultUniforms(pass);
-                pass.setUniform("DynamicTransforms", d.renderType().dynamicTransforms());
+                pass.setUniform("DynamicTransforms", d.transforms() != null ? d.transforms() : d.renderType().dynamicTransforms());
                 for (PreparedRenderType.Texture tex : d.renderType().textures())
                     pass.setUniform(tex.name(), tex.textureView(), tex.sampler());
                 pass.setUniform("FiguraParts", d.parts());
+                pass.setUniform("FiguraBones", d.bones());
                 pass.setVertexBuffer(0, d.vertices().slice());
                 pass.setIndexBuffer(quads.getBuffer(), quads.type());
                 pass.drawIndexed(indices, 1, 0, 0, 0);
@@ -302,10 +519,5 @@ public final class GpuAvatars {
         if (!failed) FiguraMod.LOGGER.error("Quasar MC: Figura GPU avatars failed while {}; back to the CPU path", what, t);
         failed = true;
         enabled = false;
-    }
-
-    /** RenderType of Figura's plain cutout layer for this texture, or null. */
-    public static boolean isPlainCutout(RenderType type, Identifier texture) {
-        return type != null && texture != null && type == net.minecraft.client.renderer.rendertype.RenderTypes.entityCutout(texture);
     }
 }

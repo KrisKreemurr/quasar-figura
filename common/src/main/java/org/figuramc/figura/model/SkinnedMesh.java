@@ -440,7 +440,7 @@ public class SkinnedMesh {
     }
 
     /// splits a skin matrix into rotation + translation (as a unit dual quaternion) and per-axis scale
-    private static void toDualQuaternion(FiguraMat4 m, double[] out, int o) {
+    public static void toDualQuaternion(FiguraMat4 m, double[] out, int o) {
         double sx = Math.sqrt(m.v11 * m.v11 + m.v21 * m.v21 + m.v31 * m.v31);
         double sy = Math.sqrt(m.v12 * m.v12 + m.v22 * m.v22 + m.v32 * m.v32);
         double sz = Math.sqrt(m.v13 * m.v13 + m.v23 * m.v23 + m.v33 * m.v33);
@@ -478,4 +478,38 @@ public class SkinnedMesh {
         out[o + 7] = 0.5 * (-tx * qx - ty * qy - tz * qz);
         out[o + 8] = sx; out[o + 9] = sy; out[o + 10] = sz;
     }
+
+    // ---- Quasar MC gpu-skin-1: what the GPU avatar path needs to bend this mesh in the vertex shader ----
+
+    /** Bound to an armature and drawable on the GPU (dual quaternion meshes only when they sit at the armature's origin). */
+    public boolean gpuReady() {
+        return armature != null && (!dualQuat || meshAtOrigin);
+    }
+
+    /** The shared armature this mesh is bound to (one bone table per armature). */
+    public Object gpuArmature() { return armature; }
+
+    /** Number of bone slots of the armature (bone indices run 0..count-1). */
+    public int gpuBoneCount() { return bones.length; }
+
+    /** Computes the armature's skin matrices for this draw (once per draw for all its meshes) and returns them. */
+    public FiguraMat4[] gpuBoneSkins() {
+        armature.compute();
+        return armature.boneSkin;
+    }
+
+    /** Whether bone {@code b} exists (bones missing from the export keep a zero weight). */
+    public boolean gpuBoneValid(int b) {
+        return b >= 0 && b < bones.length && bones[b] != null && armature.bonePart[b] >= 0;
+    }
+
+    public boolean gpuDualQuat() { return dualQuat; }
+    public boolean gpuAtOrigin() { return meshAtOrigin; }
+    public FiguraMat4 gpuMeshRest() { return meshRest; }
+    public FiguraMat4 gpuMeshRestInverse() { return meshRestInverse; }
+    public int gpuSourceCount() { return sourceCount; }
+
+    /** Influence {@code k} of source vertex {@code v}: bone index (-1 = none) and weight. */
+    public int gpuBone(int v, int k) { return boneIdx[v * N + k]; }
+    public float gpuWeight(int v, int k) { return weights[v * N + k]; }
 }

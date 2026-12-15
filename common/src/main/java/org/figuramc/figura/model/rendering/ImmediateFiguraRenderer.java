@@ -54,7 +54,14 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCachePortal = new org.figuramc.figura.quasar.AvatarRate.Cache();
     public org.figuramc.figura.model.FiguraModelPart quasarGpuPart;
     public int quasarGpuTexture = -1;
+    /// Quasar MC gpu-skin-1: the part being pushed is a skinned mesh handed over unbent (GPU bends it); null = rigid or CPU-bent
+    public org.figuramc.figura.model.SkinnedMesh quasarGpuSkin;
+    /// its unbent vertices by texture, to bend on the CPU after all if a layer can't go to the GPU
+    public java.util.Map<Integer, List<Vertex>> quasarGpuSkinSource;
     private boolean quasarGpuPass;
+
+    /** Quasar MC: this avatar draw sends eligible parts to the GPU (see GpuAvatars). */
+    public boolean quasarGpuPass() { return quasarGpuPass; }
 
     public ImmediateFiguraRenderer(Avatar avatar) {
         super(avatar);
@@ -134,8 +141,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     }
 
     protected int commonRender(double vertOffset) {
-        // Quasar MC: a build being recorded for reuse goes through the normal vertex path only
-        quasarGpuPass = !org.figuramc.figura.quasar.AvatarRate.recording() && org.figuramc.figura.quasar.GpuAvatars.active();
+        // Quasar MC: GPU avatar parts (recorded builds keep their GPU half too, see AvatarRate.Cache.setGpu)
+        quasarGpuPass = org.figuramc.figura.quasar.GpuAvatars.active();
         if (quasarGpuPass) org.figuramc.figura.quasar.GpuAvatars.beginPass(avatar);
         org.figuramc.figura.model.SkinnedMesh.newPass(); // Quasar MC: bone matrices once per draw, shared by all meshes
         // flag rendering state
@@ -673,9 +680,17 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         }
 
         if (primary.renderType != null && !quasarPushGpu(faceCount, primary, customization, textureSet, vertices))
-            pushToBuffer(faceCount, primary, customization, textureSet, vertices);
+            pushToBuffer(faceCount, primary, customization, textureSet, quasarCpuVertices(vertices));
         if (secondary.renderType != null)
-            pushToBuffer(faceCount, secondary, customization, textureSet, vertices);
+            pushToBuffer(faceCount, secondary, customization, textureSet, quasarCpuVertices(vertices));
+    }
+
+    /// Quasar MC gpu-skin-1: a skinned mesh handed over unbent gets bent on the CPU for a layer the GPU didn't take
+    /// (the deform reuses its result for a second layer of the same pose)
+    private List<Vertex> quasarCpuVertices(List<Vertex> vertices) {
+        if (quasarGpuSkin == null || quasarGpuSkinSource == null) return vertices;
+        List<Vertex> bent = quasarGpuSkin.deform(quasarGpuSkinSource).get(quasarGpuTexture);
+        return bent != null ? bent : vertices;
     }
 
     /// Quasar MC: plain cutout parts drawn from the avatar's GPU mesh (see GpuAvatars); false = use the CPU path
@@ -690,7 +705,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
         return org.figuramc.figura.quasar.GpuAvatars.push(avatar, quasarGpuPart, quasarGpuTexture, data.renderType, vertices,
                 customization.positionMatrix, customization.uvMatrix, 1.0 / textureSet.getWidth(), 1.0 / textureSet.getHeight(),
                 (float) data.color.x * tr, (float) data.color.y * tg, (float) data.color.z * tb, customization.alpha,
-                customization.light, customization.overlay);
+                customization.light, customization.overlay, quasarGpuSkin);
     }
 
     /// render types whose vanilla pipeline is a plain entity pipeline the GPU avatar shader can stand in for
