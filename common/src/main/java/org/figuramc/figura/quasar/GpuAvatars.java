@@ -87,6 +87,64 @@ public final class GpuAvatars {
                 .build());
     }
 
+    // ---- lit-shadows-2: terrain sun shade on GPU-drawn bodies in the main view (Quasium "Shadow Method: Lit") ----
+    public static final Identifier LIT_FRAGMENT_SHADER = Identifier.parse("figura:core/gpu_avatar_lit");
+    private static final Map<RenderPipeline, RenderPipeline> LIT_PIPELINES = new IdentityHashMap<>();
+
+    private static RenderPipeline litPipeline(RenderPipeline base) {
+        return LIT_PIPELINES.computeIfAbsent(base, b -> b.toBuilder()
+                .withLocation(Identifier.parse("figura:pipeline/gpu_avatar_lit_" + b.getLocation().getPath().replace('/', '_')))
+                .withVertexShader(VERTEX_SHADER)
+                .withFragmentShader(LIT_FRAGMENT_SHADER)
+                .withVertexBinding(0, FORMAT)
+                .withBindGroupLayout(BindGroupLayout.builder()
+                        .withUniform("FiguraParts", UniformType.UNIFORM_BUFFER)
+                        .withUniform("FiguraBones", UniformType.UNIFORM_BUFFER)
+                        .withUniform("ShadowUniforms", UniformType.UNIFORM_BUFFER)
+                        .withUniform("BlockSolid", UniformType.UNIFORM_BUFFER)
+                        .withUniform("BlockLeaves", UniformType.UNIFORM_BUFFER)
+                        .withUniform("BlockSkyHi", UniformType.UNIFORM_BUFFER)
+                        .withUniform("TerrainDepth", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("TerrainDepth2", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .withUniform("FarDepth", UniformType.COMBINED_IMAGE_SAMPLER)
+                        .build())
+                .build());
+    }
+
+    /**
+     * Set by Quasium (reflection, JDK types): this frame's sun-shadow inputs, the same array it hands Quasar Meshelium
+     * (uniforms, 3 block maps, player map, terrain lo, terrain hi, far, entity far, sampler), or null = unlit.
+     */
+    public static volatile java.util.function.Function<Object, Object[]> shadowProvider;
+    /** Set when a main-view avatar was drawn lit this frame (Quasium then skips its own body-shade pass). */
+    public static volatile boolean drewLit;
+    private static long frameId, litFrameId = -1;
+    private static Object[] litCache;
+    private static boolean litFailed;
+
+    /** This frame's shadow inputs for the main view (asked once per frame), or null. */
+    private static Object[] litFrame() {
+        java.util.function.Function<Object, Object[]> p = shadowProvider;
+        if (p == null || litFailed || QuasarRenderPasses.extraPass) return null;
+        if (litFrameId != frameId) {
+            litFrameId = frameId;
+            try {
+                Object[] f = p.apply(null);
+                litCache = f != null && f.length >= 10 && f[0] instanceof GpuBufferSlice && f[1] instanceof GpuBufferSlice
+                        && f[2] instanceof GpuBufferSlice && f[3] instanceof GpuBufferSlice
+                        && f[5] instanceof com.mojang.renderpearl.api.textures.GpuTextureView
+                        && f[6] instanceof com.mojang.renderpearl.api.textures.GpuTextureView
+                        && f[7] instanceof com.mojang.renderpearl.api.textures.GpuTextureView
+                        && f[9] instanceof com.mojang.renderpearl.api.textures.GpuSampler ? f : null;
+            } catch (Throwable t) {
+                litFailed = true;
+                litCache = null;
+                FiguraMod.LOGGER.error("Quasar MC: lit avatar shadows failed; avatars go back to unlit", t);
+            }
+        }
+        return litCache;
+    }
+
     // ---- switch ----
     private static boolean enabled;
     private static long lastCheck;
@@ -116,7 +174,7 @@ public final class GpuAvatars {
     // ---- draws collected while the feature renderer builds a group, executed in its render pass ----
     /** {@code transforms} null = the render type's own (this frame's build); else a replay's moved transform. */
     public record Draw(GpuBuffer vertices, int vertexCount, GpuBufferSlice parts, GpuBufferSlice bones,
-                       PreparedRenderType renderType, GpuBufferSlice transforms) {}
+                       PreparedRenderType renderType, GpuBufferSlice transforms, Object[] lit) {}
 
     /** Set by FiguraFeatureRenderer around building a group; null = not inside the feature pass (GUI etc.): CPU path. */
     public static List<Draw> currentDraws;
@@ -339,7 +397,7 @@ public final class GpuAvatars {
         try {
             for (GroupRef g : s.groups) {
                 RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(g.vertexCount / 4 * 6);
-                out.add(new Draw(g.buffer, g.vertexCount, s.parts, s.bones, g.renderType.prepare(), transforms));
+                out.add(new Draw(g.buffer, g.vertexCount, s.parts, s.bones, g.renderType.prepare(), transforms, litFrame()));
                 gpuDraws++;
             }
             gpuReplays++;
@@ -355,6 +413,7 @@ public final class GpuAvatars {
     /** Once per frame (FiguraTimings.endFrame). */
     public static void endFrame() {
         statFrames++;
+        frameId++;
     }
 
     public static String f3Line() {
@@ -405,7 +464,7 @@ public final class GpuAvatars {
                 if (g.buffer == null || g.vertexCount == 0) continue;
                 // index storage must exist before the render pass opens
                 RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(g.vertexCount / 4 * 6);
-                out.add(new Draw(g.buffer, g.vertexCount, parts, bones, g.renderType.prepare(), null));
+                out.add(new Draw(g.buffer, g.vertexCount, parts, bones, g.renderType.prepare(), null, litFrame()));
                 refs.add(new GroupRef(g.buffer, g.vertexCount, g.renderType));
                 gpuDraws++;
             }
@@ -504,14 +563,26 @@ public final class GpuAvatars {
                 RenderPipeline base = d.renderType().pipelineProvider().apply(null);
                 if (base == null) continue;
                 int indices = d.vertexCount() / 4 * 6;
+                Object[] lit = d.lit();
                 pass.pushDebugGroup(() -> "Figura GPU avatar");
-                pass.setPipeline(RenderSystem.getCompiledPipeline(gpuPipeline(base), pass.activeSubpass()));
+                pass.setPipeline(RenderSystem.getCompiledPipeline(lit != null ? litPipeline(base) : gpuPipeline(base), pass.activeSubpass()));
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("DynamicTransforms", d.transforms() != null ? d.transforms() : d.renderType().dynamicTransforms());
                 for (PreparedRenderType.Texture tex : d.renderType().textures())
                     pass.setUniform(tex.name(), tex.textureView(), tex.sampler());
                 pass.setUniform("FiguraParts", d.parts());
                 pass.setUniform("FiguraBones", d.bones());
+                if (lit != null) {
+                    com.mojang.renderpearl.api.textures.GpuSampler smp = (com.mojang.renderpearl.api.textures.GpuSampler) lit[9];
+                    pass.setUniform("ShadowUniforms", (GpuBufferSlice) lit[0]);
+                    pass.setUniform("BlockSolid", (GpuBufferSlice) lit[1]);
+                    pass.setUniform("BlockLeaves", (GpuBufferSlice) lit[2]);
+                    pass.setUniform("BlockSkyHi", (GpuBufferSlice) lit[3]);
+                    pass.setUniform("TerrainDepth", (com.mojang.renderpearl.api.textures.GpuTextureView) lit[5], smp);
+                    pass.setUniform("TerrainDepth2", (com.mojang.renderpearl.api.textures.GpuTextureView) lit[6], smp);
+                    pass.setUniform("FarDepth", (com.mojang.renderpearl.api.textures.GpuTextureView) lit[7], smp);
+                    drewLit = true;
+                }
                 pass.setVertexBuffer(0, d.vertices().slice());
                 pass.setIndexBuffer(quads.getBuffer(), quads.type());
                 pass.drawIndexed(indices, 1, 0, 0, 0);

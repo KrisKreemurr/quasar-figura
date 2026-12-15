@@ -74,6 +74,8 @@ layout(location = 6) out vec2 texCoord0;
 // Quasium's player-shadow data pass reads these (its fragment shader replaces the entity one there)
 layout(location = 8) out vec3 quasiumPos;
 layout(location = 9) out vec3 quasiumNormal;
+// lit-shadows-2 (gpu_avatar_lit.fsh): the share of this part's light a sun shadow can't take away (block light)
+layout(location = 10) out float quasarSunFloor;
 
 // linear blend skinning
 void skinLinear(inout vec3 p, inout vec3 n) {
@@ -153,6 +155,11 @@ void main() {
 
 #if !defined(EMISSIVE) && !defined(OIT_ALPHA_ONLY)
     lightMapColor = sample_lightmap(Sampler2, part.LightOverlay.xy);
+    vec3 blockOnly = sample_lightmap(Sampler2, ivec2(part.LightOverlay.x, 0)).rgb;
+    float allMax = max(lightMapColor.r, max(lightMapColor.g, lightMapColor.b));
+    quasarSunFloor = allMax > 1e-4 ? clamp(max(blockOnly.r, max(blockOnly.g, blockOnly.b)) / allMax, 0.0, 1.0) : 1.0;
+#else
+    quasarSunFloor = 1.0;
 #endif
 
 #if !defined(NO_OVERLAY) && !defined(OIT_ALPHA_ONLY)
