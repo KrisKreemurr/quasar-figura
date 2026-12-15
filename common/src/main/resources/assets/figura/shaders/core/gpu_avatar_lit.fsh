@@ -196,8 +196,10 @@ float characterCoverage(vec3 p, vec3 flatN, float ndl) {
     if (n <= 0) return 0.0;
     float fdl = max(dot(flatN, uSun.xyz), 0.05);
     float tanA = clamp(sqrt(max(0.0, 1.0 - fdl * fdl)) / fdl, 0.0, 4.0);
-    vec3 q = p + flatN * uInsetParams.w * (1.5 + tanA);
-    float bias = (0.015 + 0.02 * tanA) * uInsetParams.z;
+    // lit-shadows-2f: back to 2c's push and bias. 2d widened them for lines that turned out to be the shade gap fixed in
+    // 2e; the wider push only lifted a close caster's shadow off small round parts under it
+    vec3 q = p + flatN * uInsetParams.w * (1.0 + tanA);
+    float bias = (0.008 + 0.012 * tanA) * uInsetParams.z;
     float c = insetLookup(Inset0, uInsetViewProj[0], q, bias);
     if (n > 1) c = max(c, insetLookup(Inset1, uInsetViewProj[1], q, bias));
     if (n > 2) c = max(c, insetLookup(Inset2, uInsetViewProj[2], q, bias));
