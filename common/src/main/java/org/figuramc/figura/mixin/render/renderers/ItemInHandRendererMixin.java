@@ -141,7 +141,7 @@ public abstract class ItemInHandRendererMixin {
         ItemTransform transform = ((FiguraItemStackRenderStateExtension) instance).figura$getItemTransform();
 
         if (av == null || !av.itemRenderEvent(
-                ItemStackAPI.verify(stack),
+                ItemStackAPI.forRender(av, stack),
                 itemDisplayContext.name(),
                 FiguraVec3.fromVec3f(transform.translation()),
                 FiguraVec3.of(transform.rotation().z(), transform.rotation().y(), transform.rotation().x()),

@@ -431,8 +431,15 @@ public class Avatar {
         return isCancelled(result);
     }
 
+    // Quasar MC item-event-1: whether the script listens to ITEM_RENDER. Render hooks ask this before converting the held
+    // item to Lua (ItemStackAPI.forRender), which otherwise ran every frame and was thrown away by avatars without the event
+    public boolean wantsItemRender() {
+        return loaded && !scriptError && renderer != null && renderer.interceptRendersIntoFigura
+                && luaRuntime != null && luaRuntime.events != null && luaRuntime.events.ITEM_RENDER.__len() > 0;
+    }
+
     public boolean itemRenderEvent(ItemStackAPI item, String mode, FiguraVec3 pos, FiguraVec3 rot, FiguraVec3 scale, boolean leftHanded, PoseStack stack, SubmitNodeCollector nodeCollector, int light, int overlay) {
-        if (!loaded || renderer == null || !renderer.interceptRendersIntoFigura) {
+        if (item == null || !loaded || renderer == null || !renderer.interceptRendersIntoFigura) {
             return false;
         }
         Varargs result = run("ITEM_RENDER", render, item, mode, pos, rot, scale, leftHanded);

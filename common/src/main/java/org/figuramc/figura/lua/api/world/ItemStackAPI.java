@@ -39,6 +39,32 @@ public class ItemStackAPI {
      * @param itemStack The ItemStack to check if it's a valid stack.
      * @return Null if the stack was invalid, or a wrapper for the stack if it was valid.
      */
+    // Quasar MC item-event-1: the item handed to ITEM_RENDER by the render hooks. Null when the avatar doesn't listen to
+    // the event (itemRenderEvent then draws the item normally), so the NBT -> Lua conversion is skipped; otherwise the
+    // wrapper of an equal stack (same item, count and components) from a recent frame is reused. Render thread only.
+    private static final int RENDER_CACHE = 4;
+    private static final ItemStack[] renderKeys = new ItemStack[RENDER_CACHE];
+    private static final ItemStackAPI[] renderValues = new ItemStackAPI[RENDER_CACHE];
+    private static int renderNext;
+
+    public static ItemStackAPI forRender(org.figuramc.figura.avatar.Avatar avatar, ItemStack itemStack) {
+        if (avatar == null || !avatar.wantsItemRender())
+            return null;
+        if (itemStack == null || itemStack.isEmpty())
+            return verify(itemStack);
+        for (int i = 0; i < RENDER_CACHE; i++) {
+            ItemStack key = renderKeys[i];
+            if (key != null && key.getCount() == itemStack.getCount() && ItemStack.isSameItemSameComponents(key, itemStack))
+                return renderValues[i];
+        }
+        ItemStackAPI api = verify(itemStack.copy());
+        int slot = renderNext;
+        renderNext = (slot + 1) % RENDER_CACHE;
+        renderKeys[slot] = api.itemStack;
+        renderValues[slot] = api;
+        return api;
+    }
+
     public static ItemStackAPI verify(ItemStack itemStack) {
         if (itemStack == null || itemStack == ItemStack.EMPTY)
             itemStack = Items.AIR.getDefaultInstance();
