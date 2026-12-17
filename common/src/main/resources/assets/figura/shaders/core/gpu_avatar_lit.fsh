@@ -53,6 +53,8 @@ layout(std140) uniform ShadowUniforms {
     vec4 uBody;
     mat4 uEntViewProj;
     vec4 uEntParams;
+    vec4 uInsetBody[4];   // self-shadow-toggle-1: each character map's body, camera-relative centre + half height
+    vec4 uInsetRadius;    // and its radius; uBody.w = 1 skips a body's own map (Quasium "Self Shadows: Off")
 };
 layout(std140) uniform BlockSolid { uvec4 solidBits[2048]; };
 layout(std140) uniform BlockLeaves { uvec4 leafBits[2048]; };
@@ -191,6 +193,15 @@ float insetLookup(sampler2D map, mat4 viewProj, vec3 pos, float ref0) {
 // players' shadows on a body, its own included (an arm on the chest, hair on the back): Quasium's characterCoverage.
 // lit-shadows-2d: pushed off along the FLAT face direction (a smooth normal points between the faces at a fold, where
 // the push fell short and the neighbouring face shadowed a 1-pixel line along every crease), with more slope bias
+// self-shadow-toggle-1: is camera-relative point p on character map i's own body (an upright cylinder around it)?
+bool insetOwns(int i, vec3 p) {
+    vec4 b = uInsetBody[i];
+    if (b.w <= 0.0) return false;
+    vec3 d = p - b.xyz;
+    float r = uInsetRadius[i];
+    return abs(d.y) < b.w && dot(d.xz, d.xz) < r * r;
+}
+
 float characterCoverage(vec3 p, vec3 flatN, float ndl) {
     int n = int(uInsetParams.x + 0.5);
     if (n <= 0) return 0.0;
@@ -200,10 +211,14 @@ float characterCoverage(vec3 p, vec3 flatN, float ndl) {
     // 2e; the wider push only lifted a close caster's shadow off small round parts under it
     vec3 q = p + flatN * uInsetParams.w * (1.0 + tanA);
     float bias = (0.008 + 0.012 * tanA) * uInsetParams.z;
-    float c = insetLookup(Inset0, uInsetViewProj[0], q, bias);
-    if (n > 1) c = max(c, insetLookup(Inset1, uInsetViewProj[1], q, bias));
-    if (n > 2) c = max(c, insetLookup(Inset2, uInsetViewProj[2], q, bias));
-    if (n > 3) c = max(c, insetLookup(Inset3, uInsetViewProj[3], q, bias));
+    // each map holds one player's body: with self shadows off, a point inside that body skips that body's map, so only
+    // the other players' maps shade it
+    bool skipSelf = uBody.w > 0.5;
+    float c = 0.0;
+    if (!(skipSelf && insetOwns(0, p))) c = insetLookup(Inset0, uInsetViewProj[0], q, bias);
+    if (n > 1 && !(skipSelf && insetOwns(1, p))) c = max(c, insetLookup(Inset1, uInsetViewProj[1], q, bias));
+    if (n > 2 && !(skipSelf && insetOwns(2, p))) c = max(c, insetLookup(Inset2, uInsetViewProj[2], q, bias));
+    if (n > 3 && !(skipSelf && insetOwns(3, p))) c = max(c, insetLookup(Inset3, uInsetViewProj[3], q, bias));
     return c;
 }
 
