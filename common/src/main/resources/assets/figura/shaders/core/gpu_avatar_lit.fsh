@@ -55,6 +55,7 @@ layout(std140) uniform ShadowUniforms {
     vec4 uEntParams;
     vec4 uInsetBody[4];   // self-shadow-toggle-1: each character map's body, camera-relative centre + half height
     vec4 uInsetRadius;    // and its radius; uBody.w = 1 skips a body's own map (Quasium "Self Shadows: Off")
+    vec4 uFirstPerson;    // quasar-fp-1: x = on, y = head radius, z = below the eye, w = above the eye (blocks)
 };
 layout(std140) uniform BlockSolid { uvec4 solidBits[2048]; };
 layout(std140) uniform BlockLeaves { uvec4 leafBits[2048]; };
@@ -309,6 +310,11 @@ void main() {
     vec4 p4 = uInvViewProj * vec4(ndc, gl_FragCoord.z, 1.0);
     gPos = p4.xyz / p4.w;
     gNrm = cross(dFdx(gPos), dFdy(gPos));
+
+    // quasar-fp-1: Quasium's first person draws your whole body; the head (and hair, hat) around the camera is
+    // skipped here, per pixel, so the body and the shadow can share one full build
+    if (uFirstPerson.x > 0.5 && dot(gPos.xz, gPos.xz) < uFirstPerson.y * uFirstPerson.y
+            && gPos.y > -uFirstPerson.z && gPos.y < uFirstPerson.w) discard;
 
     vec4 color = texture(Sampler0, texCoord0);
 

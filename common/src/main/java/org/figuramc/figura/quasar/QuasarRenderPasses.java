@@ -26,5 +26,12 @@ public final class QuasarRenderPasses {
      */
     public static volatile boolean mainPose;
 
+    /**
+     * quasar-fp-1: set by Quasium while its own first person draws your body in the world (the FirstPerson mod's
+     * separate headless build isn't used). Your first-person build is then the same full build as third person (the head
+     * is hidden per pixel on the GPU), so the shadow passes may replay it: one build for body and shadow.
+     */
+    public static volatile boolean firstPersonBody;
+
     private QuasarRenderPasses() {}
 }
