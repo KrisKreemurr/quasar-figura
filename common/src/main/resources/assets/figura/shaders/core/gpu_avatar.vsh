@@ -76,6 +76,9 @@ layout(location = 8) out vec3 quasiumPos;
 layout(location = 9) out vec3 quasiumNormal;
 // lit-shadows-2 (gpu_avatar_lit.fsh): the share of this part's light a sun shadow can't take away (block light)
 layout(location = 10) out float quasarSunFloor;
+// avatar-light-1 (gpu_avatar_lit.fsh): the part colour before vanilla's two fixed entity lights, so lit avatars can be
+// lit by the sun instead
+layout(location = 11) out vec4 quasarRawColor;
 
 // linear blend skinning
 void skinLinear(inout vec3 p, inout vec3 n) {
@@ -135,6 +138,7 @@ void main() {
     float det = dot(pm[0], cof[0]);
     vec3 normal = normalize(cof * n * (det < 0.0 ? -1.0 : 1.0) + vec3(0.0, 0.0, 1e-9));
     vec4 color = part.Color;
+    quasarRawColor = color;
 
     gl_Position = ProjMat * ModelViewMat * pos;
     quasiumPos = pos.xyz;

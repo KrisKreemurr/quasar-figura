@@ -84,6 +84,7 @@ layout(location = 7) in vec2 texCoordGlint;
 layout(location = 8) in vec3 quasiumPos;
 layout(location = 9) in vec3 quasiumNormal;
 layout(location = 10) in float quasarSunFloor;
+layout(location = 11) in vec4 quasarRawColor;
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -239,7 +240,10 @@ vec3 quasarShade() {
     float ndl = dot(nrm, uSun.xyz);
     // lit-shadows-2b: the side turned away from the sun is in the body's own shadow (vanilla's entity lighting comes
     // from two fixed directions, not the sun, so it never darkened a back turned to the sun); soft at the terminator
-    float away = 1.0 - smoothstep(-0.10, 0.15, ndl);
+    // avatar-light-1: a soft sun falloff (wrap lighting) instead of a hard terminator. With the sun near overhead the
+    // front, back and sides are all nearly edge-on to it; the old -0.10..0.15 ramp put them half in shade, on top of
+    // vanilla's two fixed lights (which dim every side face to ~60%). Faces now darken gradually as they turn away.
+    float away = 1.0 - smoothstep(-0.35, 0.75, ndl);
     float cov = away;
     vec3 flatN = dot(gNrm, gNrm) > 1e-20 ? normalize(gNrm) : nrm;
     if (dot(flatN, gPos) > 0.0) flatN = -flatN; // the visible face's outward side faces the camera
@@ -255,7 +259,19 @@ vec3 quasarShade() {
     // indoors / in caves the sun reaches no side at all: no shade either way (sky light fade)
     cov *= skyShadowFactor(gPos + nrm * 0.5);
     vec3 shade = 1.0 - uParams.x * cov * (1.0 - uShadowTint.rgb);
+    // a little more light on faces turned up to the sky than on faces turned to the ground
+    shade *= 0.95 + 0.05 * nrm.y;
     return max(shade, vec3(quasarSunFloor));
+}
+
+// avatar-light-1: how much the sun model replaces vanilla's fixed entity lights. Full outdoors by day; back to vanilla
+// indoors, in caves and when there's no sun or moon to shade with (no pop at dusk: it follows the shade strength)
+float quasarSunLit() {
+    if (uParams.x <= 0.0) return 0.0;
+    vec3 nrm = quasiumNormal;
+    if (dot(nrm, nrm) < 1e-12) return 0.0;
+    nrm = normalize(nrm);
+    return clamp(uParams.x / 0.15, 0.0, 1.0) * skyShadowFactor(gPos + nrm * 0.5);
 }
 
 vec4 calculateFinalColor(vec4 color) {
@@ -320,6 +336,14 @@ void main() {
     faceVertexColor.a = 1.0;
     #endif
 
+    #ifndef EMISSIVE
+    // avatar-light-1: outdoors, drop vanilla's two fixed entity lights (tops bright, every side ~60%) and let the sun
+    // shading below do the lighting, like a shaderpack does
+    if (uBody.z < 0.5) {
+        float sunLit = quasarSunLit();
+        if (sunLit > 0.0) faceVertexColor.rgb = mix(faceVertexColor.rgb, quasarRawColor.rgb, sunLit);
+    }
+    #endif
     color *= faceVertexColor * ColorModulator;
 
     #ifdef GLINT
