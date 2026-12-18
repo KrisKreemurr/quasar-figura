@@ -211,7 +211,11 @@ public class RendererAPI {
     @LuaWhitelist
     @LuaMethodDoc("renderer.is_first_person")
     public boolean isFirstPerson() {
-        return checkCameraOwner(this.owner) && Minecraft.getInstance().options.getCameraType().isFirstPerson();
+        // quasar-fp-1b: Quasium's first person draws the whole body and hides the head per pixel itself. Avatars that
+        // hide their head in first person (for the FirstPerson mod) would otherwise drop it from the one build the
+        // shadow also uses, so to scripts this isn't first person while that's on.
+        return checkCameraOwner(this.owner) && Minecraft.getInstance().options.getCameraType().isFirstPerson()
+                && !org.figuramc.figura.quasar.QuasarRenderPasses.firstPersonBody;
     }
 
     @LuaWhitelist
