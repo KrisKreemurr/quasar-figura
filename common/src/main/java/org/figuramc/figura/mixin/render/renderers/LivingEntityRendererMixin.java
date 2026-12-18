@@ -213,8 +213,7 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
                     avatar.renderer instanceof org.figuramc.figura.model.rendering.ImmediateFiguraRenderer ir ? ir : null;
             boolean quasarSelf = entity == Minecraft.getInstance().player;
             int quasarKey = org.figuramc.figura.quasar.AvatarRate.key(filter.ordinal(), translucent, glowing,
-                    quasarSelf && Minecraft.getInstance().options.getCameraType().isFirstPerson()
-                            && !org.figuramc.figura.quasar.QuasarRenderPasses.firstPersonBody);
+                    quasarSelf && Minecraft.getInstance().options.getCameraType().isFirstPerson());
             // Main-pose passes (Quasium's character shadows) only ever reuse the on-screen build: if they
             // rebuilt it they'd take the avatar's update from the next visible frame, which then skipped its render
             // event (jiggle physics stepped irregularly and trailed the body) and showed a build extracted in third
@@ -237,9 +236,9 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
             // Only while the main build is current (on screen, updating): an avatar that left the view falls back to
             // the shadow cache within 50 ms instead of freezing. Not your own avatar: its first-person build hides
             // the head, which the shadow needs.
-            // (quasar-fp-1: with Quasium's first person your on-screen build is the full one, so it's reused too)
-            if (quasarExtraPass && !quasarMainPose && !quasarPortalPass
-                    && (!quasarSelf || org.figuramc.figura.quasar.QuasarRenderPasses.firstPersonBody) && quasarIr != null) {
+            // (quasar-fp-1d: your own first-person build may have its head hidden by the avatar's script, so the
+            // shadow builds its own again)
+            if (quasarExtraPass && !quasarMainPose && !quasarPortalPass && !quasarSelf && quasarIr != null) {
                 long quasarMainFresh = Math.max(50_000_000L,
                         2 * org.figuramc.figura.quasar.AvatarRate.intervalNanos(false, avatar.quasarDistSq));
                 if (quasarIr.quasarRateCache.canReplay(quasarKey, quasarMainFresh)) {
