@@ -18,6 +18,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class QuasarCamera {
     private static volatile double ox, oy, oz;
+    /** quasar-fp-2b: the pivot the head turns around (the cam part's parent, e.g. b_head), same frame */
+    private static volatile double hx, hy, hz;
+    private static volatile boolean hasPivot;
     private static volatile long stamp;
     private static Avatar lookedUpFor;
     private static FiguraModelPart lookedUpRoot;
@@ -42,6 +45,14 @@ public final class QuasarCamera {
         ox = m.v14 - feet.x;
         oy = m.v24 - feet.y;
         oz = m.v34 - feet.z;
+        FiguraModelPart pivot = part.parent;
+        hasPivot = pivot != null;
+        if (hasPivot) {
+            FiguraMat4 pm = pivot.savedPartToWorldMat;
+            hx = pm.v14 - feet.x;
+            hy = pm.v24 - feet.y;
+            hz = pm.v34 - feet.z;
+        }
         stamp = System.nanoTime();
     }
 
@@ -56,10 +67,13 @@ public final class QuasarCamera {
         return null;
     }
 
-    /** {x, y, z} offset from your feet to the eye point, or null when there's none recent (no cam part). */
+    /**
+     * {x, y, z, hx, hy, hz, hasPivot} offsets from your feet to the eye point and to the head pivot (its parent bone),
+     * or null when there's none recent (no cam part).
+     */
     public static double[] eyeOffset() {
         if (stamp == 0 || System.nanoTime() - stamp > 500_000_000L) return null;
-        return new double[] {ox, oy, oz};
+        return new double[] {ox, oy, oz, hx, hy, hz, hasPivot ? 1 : 0};
     }
 
     /** Forget the cached part (avatar reloaded). */
