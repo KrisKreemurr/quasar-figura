@@ -228,6 +228,7 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             VERTEX_BUFFER.consume(false, bufferSource);
             FiguraMod.popProfiler(2);
             if (quasarGpuPass) org.figuramc.figura.quasar.GpuAvatars.endPass(avatar);
+            org.figuramc.figura.quasar.QuasarCamera.afterDraw(avatar, root); // quasar-fp-2
 
             if (bufferSource instanceof FiguraBufferSource bs) {
                 bs.endLastBatch();
