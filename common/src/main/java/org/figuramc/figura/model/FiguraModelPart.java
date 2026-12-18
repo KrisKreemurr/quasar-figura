@@ -126,6 +126,7 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
                 remainingComplexity[0] -= facesByTexture.get(i);
                 // Quasar MC: GPU avatars need to know which part/texture this is
                 avatarRenderer.quasarGpuPart = skin == null || gpuSkin ? this : null;
+                avatarRenderer.quasarPartName = name; // cpu-parts-diag-1
                 avatarRenderer.quasarGpuTexture = i;
                 avatarRenderer.quasarGpuSkin = gpuSkin ? skin : null;
                 avatarRenderer.quasarGpuSkinSource = gpuSkin ? vertices : null;

@@ -444,6 +444,19 @@ public final class GpuAvatars {
         frameId++;
     }
 
+    // cpu-parts-diag-1: parts that fell back to the CPU path in the last 2 s, with the reason
+    private static final java.util.Map<String, String> CPU_PARTS = new java.util.LinkedHashMap<>();
+    private static String cpuLine = "";
+
+    public static void noteCpuPart(String part, String reason) {
+        if (CPU_PARTS.size() < 24) CPU_PARTS.putIfAbsent(part == null ? "?" : part, reason);
+    }
+
+    /** cpu-parts-diag-1: second F3 line, the CPU-path parts and why. */
+    public static String f3CpuLine() {
+        return cpuLine;
+    }
+
     public static String f3Line() {
         long now = System.nanoTime();
         if (now - statStart > 2_000_000_000L) {
@@ -459,6 +472,17 @@ public final class GpuAvatars {
                     : String.format(java.util.Locale.ROOT, "GPU avatars: ON, %.1f parts/frame on GPU (%.1f bent), %.1f draws/frame, %.1f replays/frame, %d avatars, %d meshes, %d parts, %d bones",
                     (double) gpuParts / f, (double) gpuSkinned / f, (double) gpuDraws / f, (double) gpuReplays / f,
                     MESHES.size(), meshes, slots, bones);
+            if (CPU_PARTS.isEmpty()) cpuLine = "GPU avatars CPU parts: none";
+            else {
+                StringBuilder sb = new StringBuilder("GPU avatars CPU parts: ");
+                int n = 0;
+                for (java.util.Map.Entry<String, String> e : CPU_PARTS.entrySet()) {
+                    if (n++ > 0) sb.append(", ");
+                    sb.append(e.getKey()).append(" (").append(e.getValue()).append(')');
+                }
+                cpuLine = sb.toString();
+            }
+            CPU_PARTS.clear();
             gpuParts = gpuSkinned = gpuDraws = gpuReplays = statFrames = 0;
             statStart = now;
         }

@@ -53,6 +53,8 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
     /** Quasar MC: portal and mirror views (third person, head included) */
     public final org.figuramc.figura.quasar.AvatarRate.Cache quasarRateCachePortal = new org.figuramc.figura.quasar.AvatarRate.Cache();
     public org.figuramc.figura.model.FiguraModelPart quasarGpuPart;
+    /** cpu-parts-diag-1: the part being pushed, for the F3 list of parts that fell back to the CPU path */
+    public String quasarPartName;
     public int quasarGpuTexture = -1;
     /// Quasar MC gpu-skin-1: the part being pushed is a skinned mesh handed over unbent (GPU bends it); null = rigid or CPU-bent
     public org.figuramc.figura.model.SkinnedMesh quasarGpuSkin;
@@ -679,10 +681,16 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
             return;
         }
 
-        if (primary.renderType != null && !quasarPushGpu(faceCount, primary, customization, textureSet, vertices))
+        if (primary.renderType != null && !quasarPushGpu(faceCount, primary, customization, textureSet, vertices)) {
+            if (quasarGpuPass) org.figuramc.figura.quasar.GpuAvatars.noteCpuPart(quasarPartName,
+                    quasarCpuReason(faceCount, primary, customization, vertices));
             pushToBuffer(faceCount, primary, customization, textureSet, quasarCpuVertices(vertices));
-        if (secondary.renderType != null)
+        }
+        if (secondary.renderType != null) {
+            if (quasarGpuPass) org.figuramc.figura.quasar.GpuAvatars.noteCpuPart(quasarPartName,
+                    "second layer " + customization.getSecondaryRenderType());
             pushToBuffer(faceCount, secondary, customization, textureSet, quasarCpuVertices(vertices));
+        }
     }
 
     /// Quasar MC gpu-skin-1: a skinned mesh handed over unbent gets bent on the CPU for a layer the GPU didn't take
@@ -706,6 +714,18 @@ public class ImmediateFiguraRenderer extends FiguraRenderer {
                 customization.positionMatrix, customization.uvMatrix, 1.0 / textureSet.getWidth(), 1.0 / textureSet.getHeight(),
                 (float) data.color.x * tr, (float) data.color.y * tg, (float) data.color.z * tb, customization.alpha,
                 customization.light, customization.overlay, quasarGpuSkin);
+    }
+
+    /// cpu-parts-diag-1: why quasarPushGpu sent this part to the CPU path (first failing condition, same order)
+    private String quasarCpuReason(int faceCount, VertexData data, PartCustomization customization, List<Vertex> vertices) {
+        if (quasarGpuPart == null) return "skinned, bones not on GPU";
+        if (translucent) return "avatar drawn translucent";
+        if (glowing) return "glowing outline";
+        if (data.fullBright) return "full bright";
+        if (data.vertexOffset != 0) return "offset layer";
+        if (!quasarGpuType(customization.getPrimaryRenderType())) return "render type " + customization.getPrimaryRenderType();
+        if (faceCount * 4 != vertices.size()) return "face count " + faceCount + " / " + vertices.size() + " verts";
+        return "GPU push refused";
     }
 
     /// render types whose vanilla pipeline is a plain entity pipeline the GPU avatar shader can stand in for
