@@ -92,6 +92,8 @@ public class SkinnedMesh {
         final FiguraMat4[] world;
         final FiguraMat4[] boneSkin;
         long computedPass = -1;
+        /** quasar-fp-2c: the armature part itself, for where the armature sits in the world */
+        FiguraModelPart armaturePart;
 
         Armature(FiguraModelPart[] parts, int[] parent, int[] bonePart, FiguraMat4[] restInverse) {
             this.parts = parts;
@@ -181,6 +183,8 @@ public class SkinnedMesh {
             parent[i] = pi == null ? -1 : pi; // chains are added root-first, so a parent's index is always lower
         }
         Armature shared = new Armature(parts.toArray(new FiguraModelPart[0]), parent, bonePart, restInverse);
+        shared.armaturePart = armature;
+        markArmature(armature, shared); // quasar-fp-2c
 
         for (FiguraModelPart mesh : meshes) {
             SkinnedMesh s = mesh.skin;
@@ -216,6 +220,42 @@ public class SkinnedMesh {
                 && Math.abs(m.v21) < e && Math.abs(m.v23) < e && Math.abs(m.v24) < e
                 && Math.abs(m.v31) < e && Math.abs(m.v32) < e && Math.abs(m.v34) < e
                 && Math.abs(m.v41) < e && Math.abs(m.v42) < e && Math.abs(m.v43) < e;
+    }
+
+    private static void markArmature(FiguraModelPart part, Armature a) {
+        for (FiguraModelPart child : part.children) {
+            child.quasarArmature = a;
+            markArmature(child, a);
+        }
+    }
+
+    /**
+     * quasar-fp-2c: where a point fixed to {@code part} (e.g. an empty camera bone in the head) is drawn this frame, the
+     * way the skinning draws the mesh around it: the nearest bone's skin matrix (its pose with its rest orientation taken
+     * out) applied to the point's rest position, then the armature's world matrix. The plain part tree applies the bones'
+     * rest rotations to children again, which puts such points off the visible mesh. World coordinates into
+     * {@code out}; false if the part isn't in a skinned armature.
+     */
+    public static boolean skinnedWorldPoint(FiguraModelPart part, double[] out) {
+        if (!(part.quasarArmature instanceof Armature a) || a.armaturePart == null) return false;
+        FiguraModelPart bone = part;
+        while (bone != null && bone.boneIndex < 0) bone = bone.parent;
+        if (bone == null || bone.quasarArmature != a || bone.boneIndex >= a.boneSkin.length || a.bonePart[bone.boneIndex] < 0)
+            return false;
+        a.compute();
+        FiguraMat4 s = a.boneSkin[bone.boneIndex];
+        org.figuramc.figura.math.vector.FiguraVec3 p = part.customization.getPivot(); // rest position, armature space
+        double x = s.v11 * p.x + s.v12 * p.y + s.v13 * p.z + s.v14;
+        double y = s.v21 * p.x + s.v22 * p.y + s.v23 * p.z + s.v24;
+        double z = s.v31 * p.x + s.v32 * p.y + s.v33 * p.z + s.v34;
+        // armature space -> world: the armature part's saved world matrix is (its matrix) * translate(its pivot)
+        org.figuramc.figura.math.vector.FiguraVec3 ap = a.armaturePart.customization.getPivot();
+        x -= ap.x; y -= ap.y; z -= ap.z;
+        FiguraMat4 w = a.armaturePart.savedPartToWorldMat;
+        out[0] = w.v11 * x + w.v12 * y + w.v13 * z + w.v14;
+        out[1] = w.v21 * x + w.v22 * y + w.v23 * z + w.v24;
+        out[2] = w.v31 * x + w.v32 * y + w.v33 * z + w.v34;
+        return true;
     }
 
     private static boolean containsBone(FiguraModelPart part) {

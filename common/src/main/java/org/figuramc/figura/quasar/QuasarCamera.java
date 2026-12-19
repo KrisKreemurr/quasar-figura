@@ -21,6 +21,7 @@ public final class QuasarCamera {
     /** quasar-fp-2b: the pivot the head turns around (the cam part's parent, e.g. b_head), same frame */
     private static volatile double hx, hy, hz;
     private static volatile boolean hasPivot;
+    private static volatile boolean skinned;
     private static volatile long stamp;
     private static Avatar lookedUpFor;
     private static FiguraModelPart lookedUpRoot;
@@ -47,18 +48,28 @@ public final class QuasarCamera {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null) return;
-        FiguraMat4 m = part.savedPartToWorldMat;
         Vec3 feet = p.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true));
-        ox = m.v14 - feet.x;
-        oy = m.v24 - feet.y;
-        oz = m.v34 - feet.z;
+        double[] w = new double[3];
+        // quasar-fp-2c: skinned rigs: place the point the way the skinning places the mesh (the part tree puts it off)
+        skinned = org.figuramc.figura.model.SkinnedMesh.skinnedWorldPoint(part, w);
+        if (!skinned) {
+            FiguraMat4 m = part.savedPartToWorldMat;
+            w[0] = m.v14; w[1] = m.v24; w[2] = m.v34;
+        }
+        ox = w[0] - feet.x;
+        oy = w[1] - feet.y;
+        oz = w[2] - feet.z;
         FiguraModelPart pivot = part.parent;
         hasPivot = pivot != null;
         if (hasPivot) {
-            FiguraMat4 pm = pivot.savedPartToWorldMat;
-            hx = pm.v14 - feet.x;
-            hy = pm.v24 - feet.y;
-            hz = pm.v34 - feet.z;
+            double[] pw = new double[3];
+            if (!org.figuramc.figura.model.SkinnedMesh.skinnedWorldPoint(pivot, pw)) {
+                FiguraMat4 pm = pivot.savedPartToWorldMat;
+                pw[0] = pm.v14; pw[1] = pm.v24; pw[2] = pm.v34;
+            }
+            hx = pw[0] - feet.x;
+            hy = pw[1] - feet.y;
+            hz = pw[2] - feet.z;
         }
         stamp = System.nanoTime();
     }
@@ -90,8 +101,9 @@ public final class QuasarCamera {
         long now = System.nanoTime();
         String read = lastRead == 0 ? "camera never asked" : now - lastRead < 1_000_000_000L ? "camera reading" : "camera not asking now";
         if (stamp != 0 && now - stamp < 500_000_000L)
-            return String.format(Locale.ROOT, "First-person eye: %s at %.2f %.2f %.2f from feet (pivot %s), %s, %d host draws",
-                    part == null ? "?" : part.name, ox, oy, oz, hasPivot ? part.parent.name : "none", read, hostDraws);
+            return String.format(Locale.ROOT, "First-person eye: %s at %.2f %.2f %.2f from feet (pivot %s, %s), %s, %d host draws",
+                    part == null ? "?" : part.name, ox, oy, oz, hasPivot ? part.parent.name : "none",
+                    skinned ? "skinned" : "part tree", read, hostDraws);
         return "First-person eye: none (" + lastBlock + "), " + read + ", " + hostDraws + " host draws";
     }
 

@@ -42,6 +42,8 @@ public class FiguraModelPart implements Comparable<FiguraModelPart> {
     public FiguraModelPart parent;
     /// Quasar MC: index of this part as an armature bone (-1 if it isn't one)
     public int boneIndex = -1;
+    /** quasar-fp-2c: the skinning armature this part's bone chain belongs to (SkinnedMesh.Armature), or null */
+    public Object quasarArmature;
     /// Quasar MC: bone weights, if this is a mesh inside an armature
     public SkinnedMesh skin;
     // Quasar MC: smoothing set at load time (see SmoothShading)
