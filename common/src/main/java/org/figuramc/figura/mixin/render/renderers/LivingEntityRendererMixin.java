@@ -80,6 +80,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, S extend
         currentAvatar = AvatarManager.getAvatar(livingEntityRenderState);
         if (currentAvatar == null)
             return;
+        // quasar-ghost-1: ghosts draw as the pack's ghost (vanilla model), not their avatar
+        if (livingEntityRenderState instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState ars
+                && org.figuramc.figura.quasar.QuasarRenderPasses.isGhost(ars.id)) {
+            currentAvatar = null;
+            return;
+        }
 
         lastPose = poseStack.last().pose();
     }

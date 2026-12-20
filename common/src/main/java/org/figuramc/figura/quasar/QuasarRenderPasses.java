@@ -33,5 +33,16 @@ public final class QuasarRenderPasses {
      */
     public static volatile boolean firstPersonBody;
 
+    /**
+     * quasar-ghost-1: set by Quasar Unbound to "is this entity id a ghost". Ghosts always use the pack's ghost look
+     * (the vanilla model drawn see-through and glowing), so their Figura avatar isn't drawn while they're ghosts.
+     */
+    public static volatile java.util.function.IntPredicate quasarGhost;
+
+    public static boolean isGhost(int entityId) {
+        java.util.function.IntPredicate p = quasarGhost;
+        return p != null && p.test(entityId);
+    }
+
     private QuasarRenderPasses() {}
 }
